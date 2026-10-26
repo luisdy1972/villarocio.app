@@ -1,0 +1,104 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function sesionIniciada() {
+      return request.auth != null;
+    }
+
+    function miPerfil() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function esAdministrador() {
+      return sesionIniciada() && miPerfil().rol == 'admin';
+    }
+
+    // solo escribe quien tiene la cuenta activa (los desactivados quedan bloqueados)
+    function usuarioActivo() {
+      return sesionIniciada() && miPerfil().activo == true;
+    }
+
+    // administrador o coordinador de conferencias (CORC), con cuenta activa
+    function puedeEditarAgenda() {
+      return usuarioActivo()
+        && (miPerfil().rol == 'admin' || miPerfil().rol == 'corc');
+    }
+
+    // el usuario que ganó el puesto de primer administrador
+    function esPrimerAdministrador() {
+      return sesionIniciada()
+        && exists(/databases/$(database)/documents/config/aplicacion)
+        && get(/databases/$(database)/documents/config/aplicacion).data.primerAdminAsignado == true
+        && get(/databases/$(database)/documents/config/aplicacion).data.primerAdminUid == request.auth.uid;
+    }
+
+    // Contenido de la congregación (grupos, publicadores, ancianos, ministeriales):
+    // se puede consultar sin iniciar sesión, pero solo escribe alguien con sesión
+    // activa. Las colecciones nuevas de dos niveles funcionan automáticamente;
+    // `usuarios`, `config`, `asignaciones` y `conferenciantes` quedan fuera de
+    // esta regla y se manejan abajo.
+    match /{coleccion}/{documento} {
+      allow read: if coleccion != 'usuarios' && coleccion != 'config'
+        && coleccion != 'asignaciones' && coleccion != 'conferenciantes';
+      allow write: if coleccion != 'usuarios' && coleccion != 'config'
+        && coleccion != 'asignaciones' && coleccion != 'conferenciantes'
+        && usuarioActivo();
+    }
+
+    // Agenda de ancianos y ministeriales: cualquiera puede verla,
+    // solo administradores o coordinadores de conferencias (CORC) la editan
+    match /asignaciones/{documento} {
+      allow read: if true;
+      allow create, update, delete: if puedeEditarAgenda();
+    }
+
+    // Conferenciantes de la agenda de la congregación: misma regla que arriba
+    match /conferenciantes/{documento} {
+      allow read: if true;
+      allow create, update, delete: if puedeEditarAgenda();
+    }
+
+    // Perfiles: cada quien ve el suyo y los administradores ven todos
+    match /usuarios/{uid} {
+      allow read: if sesionIniciada() && (request.auth.uid == uid || esAdministrador());
+
+      // el propio usuario crea su perfil la primera vez que entra
+      // o un administrador lo crea junto con la cuenta nueva
+      allow create: if sesionIniciada()
+        && request.resource.data.activo == true
+        && (
+          (request.auth.uid == uid
+            && (request.resource.data.rol == 'usuario' || esPrimerAdministrador()))
+          || esAdministrador()
+        );
+
+      // los administradores cambian rol y estado de los demás;
+      // nadie puede modificar su propio rol ni su propia activación
+      allow update: if (esAdministrador() && request.auth.uid != uid)
+        || (sesionIniciada()
+            && request.auth.uid == uid
+            && request.resource.data.rol == resource.data.rol
+            && request.resource.data.activo == resource.data.activo);
+
+      allow delete: if false;
+    }
+
+    // Marcador del primer administrador: solo puede reclamarlo un usuario
+    match /config/aplicacion {
+      allow read: if sesionIniciada();
+
+      allow create: if sesionIniciada()
+        && request.resource.data.primerAdminAsignado == true
+        && request.resource.data.primerAdminUid == request.auth.uid;
+
+      allow update: if sesionIniciada()
+        && resource.data.primerAdminAsignado == false
+        && request.resource.data.primerAdminAsignado == true
+        && request.resource.data.primerAdminUid == request.auth.uid;
+
+      allow delete: if false;
+    }
+  }
+}

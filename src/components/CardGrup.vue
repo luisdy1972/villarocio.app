@@ -1,6 +1,8 @@
 <script setup>
 import { RouterLink } from 'vue-router'
 import { user, eliminarDocumento } from '@db'
+import { confirmar } from '@/assets/js/confirmacion.js'
+import { notificar } from '@/assets/js/avisos.js'
 
 const props = defineProps({
 	numero: Number,
@@ -10,9 +12,25 @@ const props = defineProps({
 
 const emits = defineEmits(['eliminarGrupo'])
 
-function eliminarGrupo(idGrupo) {
-	eliminarDocumento('grupos', idGrupo)
-	emits('eliminarGrupo')
+async function eliminarGrupo(idGrupo) {
+	const confirmado = await confirmar({
+		titulo: `Eliminar grupo ${props.numero}`,
+		mensaje: `¿Seguro que quieres eliminar el grupo ${props.numero}? Esta acción no se puede deshacer.`,
+	})
+	if (!confirmado) return
+
+	try {
+		await eliminarDocumento('grupos', idGrupo)
+		notificar(
+			`Grupo ${props.numero} eliminado 🗑`,
+			'El grupo y sus datos ya no aparecen en la lista.',
+			'eliminar'
+		)
+		emits('eliminarGrupo')
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo eliminar 🚫', 'Ocurrió un error, inténtalo de nuevo.', true)
+	}
 }
 
 const ruta = `/grupos/${props.numero}`

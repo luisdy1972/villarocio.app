@@ -1,63 +1,19 @@
 <script setup>
-import {
-	user,
-	email,
-	password,
-	LoginConGoogle,
-	SignInEmail,
-	SignUpEmail,
-	EndSession,
-} from '@db'
-import { ref, onMounted } from 'vue'
+import { user, email, password, SignInEmail, EndSession, perfil, esAdmin, esCoordinador } from '@db'
 
-import { Notification } from '@components'
-
-const password2 = ref('')
-const notification = ref({ estado: false, mensaje: '', titulo: '' })
-
-function registrar() {
-	password2.value = ''
-	SignUpEmail()
-}
-
-function notificacionEmergente(titulo, mensaje, tipo) {
-	notification.value.estado = true
-	notification.value.titulo = titulo
-	notification.value.mensaje = mensaje
-	notification.value.tipo = tipo
-	setTimeout(() => {
-		notification.value.estado = false
-	}, 6000)
-}
+import { notificar } from '@/assets/js/avisos.js'
 
 async function iniciarSesion() {
 	SignInEmail()
 		.then((result) => {
-			notificacionEmergente(
-				'¡Bienvenido! 🤝🏼',
-				'Inició sesión correctamente ✔.'
-			)
+			notificar('¡Bienvenido! 🤝🏼', 'Inició sesión correctamente ✔.')
+			email.value = ''
+			password.value = ''
 		})
 		.catch((error) => {
-			notificacionEmergente(
+			notificar(
 				'Credenciales incorrectas 🚫',
 				'Verifique el usuario y la contraseña 🔑.',
-				true
-			)
-		})
-}
-async function iniciarSesionGoogle() {
-	LoginConGoogle()
-		.then((result) => {
-			notificacionEmergente(
-				'¡Bienvenido! 🤝🏼',
-				'Inició sesión correctamente ✔.'
-			)
-		})
-		.catch((error) => {
-			notificacionEmergente(
-				'Algo salió mal 🤔',
-				'Vulva a intentarlo o trate de obtener ayuda.',
 				true
 			)
 		})
@@ -66,16 +22,13 @@ async function iniciarSesionGoogle() {
 async function cerrarSesion() {
 	EndSession()
 		.then(() => {
-			notificacionEmergente(
+			notificar(
 				'Saliste de tu cuenta 👋🏼',
-				'Cerraste sesión correctamente; Hasta la proxima 🤝🏼',
-				'alerta'
+				'Cerraste sesión correctamente; Hasta la proxima 🤝🏼'
 			)
 		})
 		.catch((err) => {})
 }
-
-onMounted(() => {})
 </script>
 
 <template>
@@ -114,28 +67,15 @@ onMounted(() => {})
 				</svg>
 			</button>
 		</div>
-		<div v-else>
-			<button
-				type="button"
-				class="btn btn-sm btn-secondary"
-				data-bs-toggle="modal"
-				data-bs-target="#exampleModal1"
-				data-bs-whatever="@mdo"
-			>
-				Registrar
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					width="16"
-					height="16"
-					fill="currentColor"
-					class="bi bi-person-lines-fill"
-					viewBox="0 0 16 16"
-				>
-					<path
-						d="M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-5 6s-1 0-1-1 1-4 6-4 6 3 6 4-1 1-1 1H1zM11 3.5a.5.5 0 0 1 .5-.5h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1-.5-.5zm.5 2.5a.5.5 0 0 0 0 1h4a.5.5 0 0 0 0-1h-4zm2 3a.5.5 0 0 0 0 1h2a.5.5 0 0 0 0-1h-2zm0 3a.5.5 0 0 0 0 1h2a.5.5 0 0 0 0-1h-2z"
-					/>
-				</svg>
-			</button>
+		<div v-else class="d-flex align-items-center gap-2 me-2">
+			<span v-if="esAdmin" class="badge text-bg-primary">Admin</span>
+			<span v-else-if="esCoordinador" class="badge text-bg-warning">CORC</span>
+			<span class="d-none d-md-inline text-truncate" style="max-width: 11rem">
+				{{ perfil?.nombre || user.email }}
+			</span>
+			<RouterLink v-if="esAdmin" to="/usuarios" class="btn btn-sm btn-outline-primary">
+				Usuarios
+			</RouterLink>
 			<button
 				@click="cerrarSesion()"
 				type="button"
@@ -163,12 +103,6 @@ onMounted(() => {})
 		</div>
 	</nav>
 	<!-- modal Iniciar Sesion -->
-	<Notification
-		v-if="notification.estado"
-		:titulo="notification.titulo"
-		:mensaje="notification.mensaje"
-		:tipo="notification.tipo"
-	></Notification>
 	<form
 		@submit.prevent="iniciarSesion()"
 		class="modal fade"
@@ -191,15 +125,6 @@ onMounted(() => {})
 					></button>
 				</div>
 				<div class="modal-body">
-					<button
-						type="button"
-						@click="iniciarSesionGoogle()"
-						class="btn btn-primary"
-						role="button"
-						data-bs-dismiss="modal"
-					>
-						Iniciar con Google
-					</button>
 					<div>
 						<div class="mb-3">
 							<label for="email" class="col-form-label">Usuario</label>
@@ -244,90 +169,6 @@ onMounted(() => {})
 		</div>
 	</form>
 
-	<!-- modal Registrarse  -->
-	<div
-		class="modal fade"
-		id="exampleModal1"
-		tabindex="-1"
-		aria-labelledby="exampleModalLabel"
-		aria-hidden="true"
-	>
-		<div class="modal-dialog">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h2 class="modal-title fs-5" id="exampleModalLabel">Registrarse</h2>
-					<button
-						type="button"
-						class="btn-close"
-						data-bs-dismiss="modal"
-						aria-label="Close"
-					></button>
-				</div>
-				<div class="modal-body">
-					<!-- <button
-						@click="LoginConGoogle()"
-						class="btn btn-primary"
-						role="button"
-						data-bs-dismiss="modal"
-					>
-						Iniciar con Google
-					</button> -->
-					<form>
-						<div class="mb-3">
-							<label for="recipient-name" class="col-form-label">
-								Usuario
-							</label>
-							<input
-								placeholder="ejemplo@gmail.com"
-								type="email"
-								v-model="email"
-								class="form-control"
-							/>
-						</div>
-						<div class="mb-3">
-							<label for="message-text" class="col-form-label">
-								Contraseña
-							</label>
-							<input type="password" v-model="password" class="form-control" />
-						</div>
-						<div class="mb-3">
-							<label for="message-text" class="col-form-label">
-								Confirmar Contraseña
-							</label>
-							<input type="password" v-model="password2" class="form-control" />
-						</div>
-					</form>
-				</div>
-				<div class="modal-footer">
-					<button
-						v-if="email != '' && password != '' && password == password2"
-						type="button"
-						class="btn btn-primary"
-						@click="registrar()"
-						data-bs-dismiss="modal"
-					>
-						Registrar
-					</button>
-					<button
-						v-else
-						disabled
-						type="button"
-						class="btn btn-secondary"
-						data-bs-dismiss="modal"
-					>
-						Registrar
-					</button>
-					<button
-						type="button"
-						class="btn btn-secondary"
-						data-bs-dismiss="modal"
-					>
-						Cerrar
-					</button>
-				</div>
-			</div>
-		</div>
-	</div>
 </template>
 
 <style scoped>

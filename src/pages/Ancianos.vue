@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue'
+import { RouterLink } from 'vue-router'
 import { user, db } from '@db'
 import {
 	collection,
@@ -11,12 +12,13 @@ import {
 	deleteDoc,
 } from 'firebase/firestore'
 
-import { Loading, Notification } from '@components'
+import { Loading } from '@components'
+import { confirmar } from '@/assets/js/confirmacion.js'
+import { notificar } from '@/assets/js/avisos.js'
 
 const ancianos = ref([])
-const nuevoAnciano = ref({ nombre: '', linkAgenda: '' })
-const ancianoActualizar = ref({ nombre: '', linkAgenda: '', id: '' })
-const notification = ref(false)
+const nuevoAnciano = ref({ nombre: '' })
+const ancianoActualizar = ref({ nombre: '', id: '' })
 
 async function buscarAncianos() {
 	const ancianosDB = []
@@ -29,7 +31,6 @@ async function buscarAncianos() {
 		const anciano = {
 			id: doc.id,
 			nombre: doc.data().nombre,
-			linkAgenda: doc.data().linkAgenda,
 		}
 		ancianosDB.push(anciano)
 	})
@@ -50,10 +51,9 @@ async function guardarAnciano() {
 	}
 }
 
-function actualizarAnciano(id, nombre, link) {
+function actualizarAnciano(id, nombre) {
 	ancianoActualizar.value.id = id
 	ancianoActualizar.value.nombre = nombre
-	ancianoActualizar.value.linkAgenda = link
 }
 
 async function actualizarAncianoOK(id, datos) {
@@ -67,31 +67,34 @@ async function actualizarAncianoOK(id, datos) {
 }
 
 async function eliminarAnciano(id, nombre) {
+	const confirmado = await confirmar({
+		titulo: 'Eliminar anciano',
+		mensaje: `¿Seguro que quieres eliminar a ${nombre}? Esta acción no se puede deshacer.`,
+	})
+	if (!confirmado) return
+
 	try {
 		const ancianoRef = doc(db, 'ancianos', id)
 		const q = query(ancianoRef)
 		await deleteDoc(q).then(() => {
 			console.log(nombre + ' Fué eliminado')
 			refescarLista()
+			notificar(
+				'Anciano eliminado 🗑',
+				`${nombre} ya no aparece en la lista.`,
+				'eliminar'
+			)
 		})
 	} catch (error) {
 		console.error(error)
+		notificar('No se pudo eliminar 🚫', 'Ocurrió un error, inténtalo de nuevo.', true)
 	}
 }
 
 function refescarLista() {
 	ancianos.value = []
 	nuevoAnciano.value.nombre = ''
-	nuevoAnciano.value.linkAgenda = ''
 	buscarAncianos()
-}
-
-function copiarEnlace(texto) {
-	navigator.clipboard.writeText(texto)
-	notification.value = true
-	setTimeout(() => {
-		notification.value = false
-	}, 5000)
 }
 
 onMounted(() => {
@@ -99,53 +102,23 @@ onMounted(() => {
 })
 </script>
 <template>
-	<!-- notificacion copiado -->
-	<Notification
-		v-if="notification"
-		titulo="Enlace copiado"
-		mensaje="El enlace fue copiado en su portapapeles, ya puede pegarlo y compatirlo."
-	/>
 	<ul id="ancianos" class="list-group list-group-flush text-primary">
 		<li class="list-group-item mt-2">
 			<div
 				v-for="anciano in ancianos"
+				:key="anciano.id"
 				class="list-group-item list-group-item-action d-flex justify-content-between m-1"
 			>
-				<a
-					:href="anciano.linkAgenda"
-					target="_blank"
+				<RouterLink
+					:to="`/agenda/ancianos/${anciano.id}`"
 					class="text-decoration-none text-primary fs-5 fw-bold flex-fill"
 				>
 					{{ anciano.nombre }}
-				</a>
-				<!-- copiarEnlace enlace -->
-				<button
-					@click="copiarEnlace(anciano.linkAgenda)"
-					type="button"
-					class="btn btn-outline-primary"
-				>
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						width="16"
-						height="16"
-						fill="currentColor"
-						class="bi bi-link-45deg"
-						viewBox="0 0 16 16"
-					>
-						<path
-							d="M4.715 6.542 3.343 7.914a3 3 0 1 0 4.243 4.243l1.828-1.829A3 3 0 0 0 8.586 5.5L8 6.086a1.002 1.002 0 0 0-.154.199 2 2 0 0 1 .861 3.337L6.88 11.45a2 2 0 1 1-2.83-2.83l.793-.792a4.018 4.018 0 0 1-.128-1.287z"
-						/>
-						<path
-							d="M6.586 4.672A3 3 0 0 0 7.414 9.5l.775-.776a2 2 0 0 1-.896-3.346L9.12 3.55a2 2 0 1 1 2.83 2.83l-.793.792c.112.42.155.855.128 1.287l1.372-1.372a3 3 0 1 0-4.243-4.243L6.586 4.672z"
-						/>
-					</svg>
-				</button>
+				</RouterLink>
 				<!-- editar Anciano -->
 				<button
 					v-if="user.uid"
-					@click="
-						actualizarAnciano(anciano.id, anciano.nombre, anciano.linkAgenda)
-					"
+					@click="actualizarAnciano(anciano.id, anciano.nombre)"
 					data-bs-toggle="modal"
 					data-bs-target="#modal-editar-anciano"
 					data-bs-whatever="@mdo"
@@ -260,17 +233,6 @@ onMounted(() => {
 								id="recipient-name-anciano "
 							/>
 						</div>
-						<div class="mb-3">
-							<label for="message-text-anciano" class="col-form-label"
-								>Enlace de la agenda:</label
-							>
-							<textarea
-								v-model="nuevoAnciano.linkAgenda"
-								placeholder="http://..."
-								class="form-control"
-								id="message-text-anciano"
-							></textarea>
-						</div>
 					</form>
 				</div>
 				<div class="modal-footer">
@@ -282,7 +244,7 @@ onMounted(() => {
 						Cerrar
 					</button>
 					<button
-						v-if="nuevoAnciano.nombre != '' && nuevoAnciano.linkAgenda != ''"
+						v-if="nuevoAnciano.nombre != ''"
 						@click="guardarAnciano()"
 						type="button"
 						class="btn btn-primary"
@@ -332,17 +294,6 @@ onMounted(() => {
 								id="recipient-name-editar-anciano"
 							/>
 						</div>
-						<div class="mb-3">
-							<label for="message-text-editar-anciano" class="col-form-label"
-								>Enlace de la agenda:</label
-							>
-							<textarea
-								v-model="ancianoActualizar.linkAgenda"
-								placeholder="http://..."
-								class="form-control"
-								id="message-text-editar-anciano"
-							></textarea>
-						</div>
 					</form>
 				</div>
 				<div class="modal-footer">
@@ -354,14 +305,10 @@ onMounted(() => {
 						Cerrar
 					</button>
 					<button
-						v-if="
-							ancianoActualizar.nombre != '' &&
-							ancianoActualizar.linkAgenda != ''
-						"
+						v-if="ancianoActualizar.nombre != ''"
 						@click="
 							actualizarAncianoOK(ancianoActualizar.id, {
 								nombre: ancianoActualizar.nombre,
-								linkAgenda: ancianoActualizar.linkAgenda,
 							})
 						"
 						type="button"

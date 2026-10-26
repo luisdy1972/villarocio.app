@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, GoogleAuthProvider, onAuthStateChanged } from 'firebase/auth'
+import { getAuth, onAuthStateChanged } from 'firebase/auth'
 import { firebaseConfig } from './firebaseConfig'
 import {
 	getFirestore,
@@ -14,28 +14,47 @@ import {
 	updateDoc,
 } from 'firebase/firestore'
 
+import { user, email, password, SignInEmail, EndSession } from './user.js'
 import {
-	user,
-	email,
-	password,
-	LoginConGoogle,
-	SignInEmail,
-	SignUpEmail,
-	EndSession,
-} from './user.js'
+	perfil,
+	perfilListo,
+	esAdmin,
+	esCoordinador,
+	puedeEditarAgenda,
+	usuarioActivo,
+	cargarPerfil,
+	listarUsuarios,
+	crearCuenta,
+	cambiarRol,
+	activarUsuario,
+	enviarRestablecerPassword,
+} from './usuarios.js'
 
 const app = initializeApp(firebaseConfig)
-const provider = new GoogleAuthProvider()
 const auth = getAuth(app)
 auth.languageCode = 'es'
 const db = getFirestore(app)
 
+// se resuelve cuando se conoce la sesión y el perfil del usuario;
+// el router la usa antes de permitir rutas de administración
+let resolverSesion
+const sesionLista = new Promise((resolver) => {
+	resolverSesion = resolver
+})
+
 // evento que vigila la autenticación
 onAuthStateChanged(auth, async (userLogin) => {
-	if (!userLogin) {
-		user.value = {}
-	} else {
-		user.value = userLogin
+	try {
+		if (!userLogin) {
+			user.value = {}
+		} else {
+			user.value = userLogin
+		}
+		await cargarPerfil(userLogin)
+	} catch (err) {
+		console.error(err)
+	} finally {
+		resolverSesion()
 	}
 })
 
@@ -106,16 +125,27 @@ async function eliminarDocumento(colle, id) {
 export {
 	firebaseConfig,
 	app,
-	provider,
 	auth,
 	db,
 	user,
 	email,
 	password,
-	LoginConGoogle,
 	SignInEmail,
-	SignUpEmail,
 	EndSession,
+	sesionLista,
+	// usuarios y roles
+	perfil,
+	perfilListo,
+	esAdmin,
+	esCoordinador,
+	puedeEditarAgenda,
+	usuarioActivo,
+	listarUsuarios,
+	crearCuenta,
+	cambiarRol,
+	activarUsuario,
+	enviarRestablecerPassword,
+	// contenido
 	buscarDocumentos,
 	guardarActualizarDocumento,
 	actualizarDocumento,

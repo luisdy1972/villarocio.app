@@ -1,5 +1,5 @@
 <script setup>
-import { NavBar, Footer } from '@components'
+import { NavBar, Footer, Confirmar, Notification } from '@components'
 </script>
 
 <template>
@@ -10,6 +10,8 @@ import { NavBar, Footer } from '@components'
 		<RouterView></RouterView>
 	</div>
 	<Footer></Footer>
+	<Notification></Notification>
+	<Confirmar></Confirmar>
 </template>
 
 <style scoped></style>

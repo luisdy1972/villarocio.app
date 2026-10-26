@@ -10,6 +10,8 @@ import {
 } from '@db'
 
 import { Loading } from '@components'
+import { confirmar } from '@/assets/js/confirmacion.js'
+import { notificar } from '@/assets/js/avisos.js'
 const { params } = useRoute()
 const publicadores = ref([])
 const precursoresA = ref([])
@@ -182,17 +184,28 @@ function editarCampos() {
 	}
 }
 
-async function borrarpublicador(id) {
-	await eliminarDocumento('publicadores', id)
-		.then((result) => {
-			publicadores.value = []
-			precursoresA.value = []
-			precursoresR.value = []
-			buscarPublicadoresPorGrupo(params.numero)
-		})
-		.catch((err) => {
-			console.error(err)
-		})
+async function borrarpublicador(publicador) {
+	const confirmado = await confirmar({
+		titulo: 'Eliminar publicador',
+		mensaje: `¿Seguro que quieres eliminar a ${publicador.nombre}? Esta acción no se puede deshacer.`,
+	})
+	if (!confirmado) return
+
+	try {
+		await eliminarDocumento('publicadores', publicador.id)
+		publicadores.value = []
+		precursoresA.value = []
+		precursoresR.value = []
+		buscarPublicadoresPorGrupo(params.numero)
+		notificar(
+			'Publicador eliminado 🗑',
+			`${publicador.nombre} ya no está en el grupo ${params.numero}.`,
+			'eliminar'
+		)
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo eliminar 🚫', 'Ocurrió un error, inténtalo de nuevo.', true)
+	}
 }
 
 onMounted(() => {
@@ -337,7 +350,7 @@ onMounted(() => {
 								</button>
 								<button
 									class="btn btn-danger p-1 ms-2"
-									@click="borrarpublicador(publicador.id)"
+									@click="borrarpublicador(publicador)"
 									type="button"
 								>
 									<svg
@@ -515,7 +528,7 @@ onMounted(() => {
 								</button>
 								<button
 									class="btn btn-danger p-1 ms-2"
-									@click="borrarpublicador(publicador.id)"
+									@click="borrarpublicador(publicador)"
 									type="button"
 								>
 									<svg
@@ -684,7 +697,7 @@ onMounted(() => {
 								</button>
 								<button
 									class="btn btn-danger p-1 ms-2"
-									@click="borrarpublicador(publicador.id)"
+									@click="borrarpublicador(publicador)"
 									type="button"
 								>
 									<svg
