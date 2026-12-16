@@ -3,6 +3,7 @@ import { RouterLink } from 'vue-router'
 import { user, eliminarDocumento } from '@db'
 import { confirmar } from '@/assets/js/confirmacion.js'
 import { notificar } from '@/assets/js/avisos.js'
+import Icon from './Icon.vue'
 
 const props = defineProps({
 	numero: Number,
@@ -23,8 +24,7 @@ async function eliminarGrupo(idGrupo) {
 		await eliminarDocumento('grupos', idGrupo)
 		notificar(
 			`Grupo ${props.numero} eliminado 🗑`,
-			'El grupo y sus datos ya no aparecen en la lista.',
-			'eliminar'
+			'El grupo y sus datos ya no aparecen en la lista.'
 		)
 		emits('eliminarGrupo')
 	} catch (err) {
@@ -35,48 +35,129 @@ async function eliminarGrupo(idGrupo) {
 
 const ruta = `/grupos/${props.numero}`
 </script>
+
 <template>
-	<div class="card card-person">
-		<div class="card-header d-flex justify-content-around align-items-center">
-			<h5>Grupo {{ props.numero }}</h5>
-			<a
-				v-if="user.uid"
-				@click="eliminarGrupo(props.id)"
+	<article class="vr-group-card vr-hover-lift">
+		<div class="d-flex align-items-start justify-content-between gap-2">
+			<span class="vr-group-badge">Grupo {{ props.numero }}</span>
+			<button
+				v-if="user?.uid"
 				type="button"
-				class="text-danger"
+				class="vr-group-delete"
+				:aria-label="`Eliminar grupo ${props.numero}`"
+				title="Eliminar grupo"
+				@click="eliminarGrupo(props.id)"
 			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					height="20"
-					fill="currentColor"
-					class="bi bi-trash3"
-					viewBox="0 0 16 16"
-				>
-					<path
-						d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"
-					/>
-					<path
-						d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"
-					/>
-				</svg>
-			</a>
+				<Icon nombre="trash" :tamano="15" />
+			</button>
 		</div>
-		<div class="card-body d-flex flex-column justify-content-between">
-			<h5 class="card-title">{{ props.responsable }}</h5>
-			<div>
-				<RouterLink class="btn btn-primary mt-3" :to="ruta">Listado</RouterLink>
-			</div>
+
+		<div class="vr-group-body">
+			<p class="vr-group-label">Responsable</p>
+			<h3 class="vr-group-name">{{ props.responsable || 'Sin responsable' }}</h3>
 		</div>
-	</div>
+
+		<RouterLink class="vr-group-link" :to="ruta">
+			Ver listado
+			<Icon nombre="arrow-right" :tamano="16" />
+		</RouterLink>
+	</article>
 </template>
 
 <style scoped>
-h5 {
-	width: 100%;
+.vr-group-card {
+	display: flex;
+	flex-direction: column;
+	gap: 1.1rem;
+	padding: 1.15rem;
+	border: 1px solid var(--vr-border);
+	border-radius: var(--vr-radius-lg);
+	background: var(--vr-surface);
+	box-shadow: var(--vr-shadow-sm);
 }
 
-.card-person {
-	max-width: 400px;
-	min-width: 250px;
+.vr-group-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.28rem 0.55rem;
+	border-radius: 6px;
+	background: var(--vr-accent-soft);
+	color: var(--vr-accent);
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+}
+
+.vr-group-delete {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.9rem;
+	height: 1.9rem;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--vr-muted);
+	opacity: 0;
+	transition: opacity 0.16s ease, background-color 0.16s ease,
+		color 0.16s ease;
+}
+
+.vr-group-card:hover .vr-group-delete,
+.vr-group-delete:focus-visible {
+	opacity: 1;
+}
+
+.vr-group-delete:hover {
+	background: #fef2f2;
+	color: #dc3545;
+}
+
+[data-bs-theme='dark'] .vr-group-delete:hover {
+	background: rgba(220, 53, 69, 0.14);
+}
+
+.vr-group-body {
+	flex: 1;
+}
+
+.vr-group-label {
+	margin: 0 0 0.2rem;
+	color: var(--vr-muted);
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: 0.09em;
+	text-transform: uppercase;
+}
+
+.vr-group-name {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 620;
+	line-height: 1.3;
+}
+
+.vr-group-link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding-top: 0.9rem;
+	border-top: 1px solid var(--vr-border);
+	color: var(--vr-muted);
+	font-size: 0.84rem;
+	font-weight: 570;
+	text-decoration: none;
+}
+
+.vr-group-link:hover {
+	color: var(--vr-accent);
+}
+
+@media (hover: none) {
+	.vr-group-delete {
+		opacity: 1;
+	}
 }
 </style>

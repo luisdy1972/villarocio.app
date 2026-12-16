@@ -1,35 +1,61 @@
+<script setup>
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import { esAdmin, user } from '@db'
+import { abrirBusqueda } from '@/assets/js/busquedaGlobal.js'
+import Icon from './Icon.vue'
+
+const anio = computed(() => new Date().getFullYear())
+</script>
+
 <template>
-	<footer class="bd-footer py-4 py-md-1 mt-5 bg-body-tertiary">
-		<div class="container py-4 py-md-5 px-4 px-md-3 text-body-secondary">
-			<div class="d-flex justify-content-between">
-				<div class="">
-					<span class="fs-5">
-						<RouterLink to="/">
-							<h4>Villa Rocío</h4>
-						</RouterLink>
-					</span>
-					<ul class="list-unstyled small">
-						<li class="mb-2 parrafo-futher">
-							En este sitio web, podrá: <br />
-							Visualizar y descargar el mapa del territorio general. Ver una
-							lista de grupos. Revisar agendas personales de conferencias. Ver
-							acuerdos de conferencias con otras congregaciones.
+	<footer class="vr-footer">
+		<div class="container">
+			<div class="vr-footer-grid">
+				<div class="vr-footer-brand">
+					<RouterLink to="/" class="vr-brand mb-3">
+						<img
+							class="vr-logo"
+							src="@/assets/img/favicon.png"
+							alt="Logotipo de Villa Rocío"
+							width="38"
+							height="38"
+						/>
+						<span class="vr-brand-text">
+							<span class="vr-brand-title">Villa Rocío</span>
+							<span class="vr-brand-sub">Congregación</span>
+						</span>
+					</RouterLink>
+					<p class="text-secondary small mb-3" style="max-width: 30ch">
+						Información, grupos, agendas y territorios de la congregación en un
+						solo lugar.
+					</p>
+					<button type="button" class="btn btn-light btn-sm" @click="abrirBusqueda()">
+						<Icon nombre="search" :tamano="15" class="me-1" />
+						Buscar en el sitio
+					</button>
+				</div>
+
+				<div>
+					<h3 class="vr-footer-title">Navegación</h3>
+					<ul class="vr-footer-list">
+						<li><RouterLink to="/">Inicio</RouterLink></li>
+						<li><RouterLink to="/grupos">Grupos</RouterLink></li>
+						<li><RouterLink to="/agenda">Agenda</RouterLink></li>
+						<li><RouterLink to="/territorios">Territorios</RouterLink></li>
+						<li v-if="user?.uid">
+							<RouterLink to="/informes">Informes</RouterLink>
 						</li>
 					</ul>
 				</div>
+
 				<div>
-					<h5>Índice</h5>
-					<ul class="list-unstyled">
-						<li class="mb-2">
-							<RouterLink to="/">Inicio</RouterLink>
+					<h3 class="vr-footer-title">Agenda</h3>
+					<ul class="vr-footer-list">
+						<li>
+							<RouterLink to="/agenda">Congregación</RouterLink>
 						</li>
-						<li class="mb-2">
-							<RouterLink to="/grupos">Grupos</RouterLink>
-						</li>
-						<li class="mb-2">
-							<RouterLink to="/agenda">Agendas</RouterLink>
-						</li>
-						<li class="mb-2">
+						<li>
 							<RouterLink to="/agenda/ancianos">Ancianos</RouterLink>
 						</li>
 						<li>
@@ -37,18 +63,37 @@
 						</li>
 					</ul>
 				</div>
+
+				<div>
+					<h3 class="vr-footer-title">Administración</h3>
+					<ul class="vr-footer-list">
+						<li v-if="esAdmin">
+							<RouterLink to="/usuarios">Usuarios y roles</RouterLink>
+						</li>
+						<li v-if="user?.uid && !esAdmin">
+							<RouterLink to="/informes">Informes</RouterLink>
+						</li>
+						<li v-if="!user?.uid">
+							<button
+								type="button"
+								data-bs-toggle="modal"
+								data-bs-target="#login-modal"
+							>
+								Iniciar sesión
+							</button>
+						</li>
+					</ul>
+				</div>
+			</div>
+
+			<div class="vr-footer-bottom">
+				<span>© {{ anio }} Villa Rocío. Todos los derechos reservados.</span>
+				<span class="d-inline-flex align-items-center gap-1">
+					Hecho con
+					<Icon nombre="check" :tamano="14" />
+					para la congregación
+				</span>
 			</div>
 		</div>
 	</footer>
 </template>
-<script setup></script>
-<style scoped>
-a {
-	text-decoration: none;
-	color: rgb(59, 59, 59);
-}
-
-.parrafo-futher {
-	max-width: 80%;
-}
-</style>

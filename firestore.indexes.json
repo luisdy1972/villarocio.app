@@ -1,4 +1,21 @@
 {
-	"indexes": [],
+	"indexes": [
+		{
+			"collectionGroup": "informes",
+			"queryScope": "COLLECTION",
+			"fields": [
+				{ "fieldPath": "grupo", "order": "ASCENDING" },
+				{ "fieldPath": "mes", "order": "DESCENDING" }
+			]
+		},
+		{
+			"collectionGroup": "informes",
+			"queryScope": "COLLECTION",
+			"fields": [
+				{ "fieldPath": "mes", "order": "ASCENDING" },
+				{ "fieldPath": "estado", "order": "ASCENDING" }
+			]
+		}
+	],
 	"fieldOverrides": []
 }

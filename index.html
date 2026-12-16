@@ -1,17 +1,44 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es" data-bs-theme="light">
+	<head>
+		<meta charset="UTF-8" />
+		<link rel="icon" type="image/png" href="/favicon.png" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta
+			name="description"
+			content="Sitio de la congregación Villa Rocío: grupos, publicadores, agendas de ancianos y ministeriales, conferencias y territorios."
+		/>
+		<meta name="theme-color" content="#fafaf9" />
+		<meta property="og:title" content="Villa Rocío · Congregación" />
+		<meta
+			property="og:description"
+			content="Información, grupos, agendas y territorios de la congregación en un solo lugar."
+		/>
+		<meta property="og:type" content="website" />
+		<meta property="og:locale" content="es_ES" />
+		<title>Villa Rocío · Congregación</title>
+		<script>
+			// aplica el tema guardado antes de pintar la página
+			;(function () {
+				try {
+					var guardado = localStorage.getItem('villarocio-tema')
+					var modo = guardado === 'dark' ? 'dark' : 'light'
+					document.documentElement.setAttribute('data-bs-theme', modo)
+					document.documentElement.style.colorScheme = modo
+					var meta = document.querySelector('meta[name="theme-color"]')
+					if (meta) {
+						meta.setAttribute(
+							'content',
+							modo === 'dark' ? '#0b0d0c' : '#fafaf9'
+						)
+					}
+				} catch (error) {}
+			})()
+		</script>
+	</head>
 
-<head>
-  <meta charset="UTF-8">
-  <link rel="icon" href="/favicon.ico">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Villa Rocío</title>
-
-</head>
-
-<body>
-  <div id="app"></div>
-  <script type="module" src="/src/main.js"></script>
-</body>
-
+	<body>
+		<div id="app"></div>
+		<script type="module" src="/src/main.js"></script>
+	</body>
 </html>

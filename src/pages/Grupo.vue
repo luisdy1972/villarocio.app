@@ -1,205 +1,391 @@
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRoute, RouterLink } from 'vue-router'
 import {
 	user,
+	perfil,
+	esAdmin,
+	esSecretario,
+	puedeCerrarInformes,
+	listarUsuarios,
 	buscarDocumentos,
 	guardarActualizarDocumento,
 	actualizarDocumento,
 	eliminarDocumento,
+	mesActual,
+	nombreMes,
+	ultimosMeses,
+	buscarInforme,
+	iniciarInforme,
+	guardarInforme,
+	cambiarEstadoInforme,
+	calcularTotales,
+	refrescarPendientes,
 } from '@db'
 
-import { Loading } from '@components'
+import { PageHeader, EmptyState, Icon } from '@components'
 import { confirmar } from '@/assets/js/confirmacion.js'
 import { notificar } from '@/assets/js/avisos.js'
-const { params } = useRoute()
+
+const route = useRoute()
+const numeroGrupo = Number(route.params.numero)
+
+// la ficha del publicador queda en `publicadores`; lo que se reporta cada
+// mes (horas, estudios, si entregó informe y la nota) vive en el informe
+// del mes: `informes/{grupo}-{mes}`
 const publicadores = ref([])
-const precursoresA = ref([])
-const precursoresR = ref([])
+const informe = ref(null)
+const detalleLocal = ref([])
+const grupo = ref(null)
+const usuarios = ref([])
+const cargando = ref(true)
+const guardandoInforme = ref(false)
+const procesando = ref(false)
+const hayCambios = ref(false)
+const nombresEditables = ref(false)
 
-const editar = ref(true)
-
-const estudiosPublicadores = ref(0) //ok
-
-const horasPrecursoresA = ref(0)
-const estudiosPrecursoresA = ref(0)
-const horasPrecursoresR = ref(0)
-const estudiosPrecursoresR = ref(0)
+const meses = ultimosMeses(18)
+const mes = ref(
+	meses.includes(String(route.query.mes)) ? String(route.query.mes) : mesActual()
+)
 
 const nuevoPublicador = ref({
 	nombre: '',
 	bautizado: false,
 	anciano: false,
+	ministerial: false,
 	auxiliar: false,
 	regular: false,
-	horas: 0,
-	comentario: '',
-	estudios: 0,
-	grupo: Number(params.numero),
-	informe: false,
-	ministerial: false,
 })
 
-async function buscarPublicadoresPorGrupo(numeroGrupo) {
-	// console.log('Grupo: ' + Number(numeroGrupo))
-	await buscarDocumentos('publicadores', ['grupo', '==', Number(numeroGrupo)])
-		.then((res) => {
-			const pubA = []
-			const pubR = []
-			const pubN = []
-			for (let pub of res) {
-				if (pub.auxiliar) {
-					pubA.push(pub)
-				}
-				if (pub.regular) {
-					pubR.push(pub)
-				}
-				if (!pub.auxiliar && !pub.regular) {
-					pubN.push(pub)
-				}
-			}
-			const ordenar = (arr) => {
-				arr.sort((a, b) => {
-					// console.log(a, b)
-					if (a.nombre > b.nombre) {
-						return 1
-					} else if (a.nombre < b.nombre) {
-						return -1
-					} else {
-						return 0
-					}
-				})
-			}
-			// ordenamos
-			ordenar(pubA)
-			ordenar(pubR)
-			ordenar(pubN)
-			publicadores.value = pubN
-			precursoresA.value = pubA
-			precursoresR.value = pubR
-			sumarTotales()
-		})
-		.catch((err) => {
-			console.error(err)
-		})
+const esAnonimo = computed(() => !user.value?.uid)
+
+// el informe del mes lo llena el responsable del grupo, el secretario (SC)
+// o un administrador
+const esResponsable = computed(
+	() =>
+		Boolean(grupo.value?.responsableUid) &&
+		grupo.value.responsableUid === perfil.value?.uid
+)
+const puedeLlenar = computed(
+	() =>
+		!esAnonimo.value &&
+		(esAdmin.value || esSecretario.value || esResponsable.value)
+)
+const informeCerrado = computed(() => informe.value?.estado === 'cerrado')
+const puedeEditarMes = computed(
+	() => puedeLlenar.value && Boolean(informe.value) && !informeCerrado.value
+)
+// cerrar (archivar) y reabrir el mes es solo del secretario o el admin
+const puedeCerrar = computed(
+	() => puedeCerrarInformes.value && informe.value?.estado === 'borrador'
+)
+const puedeReabrir = computed(
+	() => puedeCerrarInformes.value && informeCerrado.value
+)
+
+const cuenta = (tipo) =>
+	publicadores.value.filter((pub) =>
+		tipo === 'publicador'
+			? !pub.auxiliar && !pub.regular
+			: tipo === 'auxiliar'
+				? pub.auxiliar
+				: pub.regular
+	).length
+
+const totalPersonas = computed(() => publicadores.value.length)
+const totales = computed(() => calcularTotales(detalleLocal.value))
+const sinDatos = computed(() => !cargando.value && publicadores.value.length === 0)
+
+const secciones = computed(() => {
+	const porTipo = (tipo) =>
+		detalleLocal.value
+			.filter((fila) => fila.tipo === tipo)
+			.sort((a, b) =>
+				String(a.nombre).localeCompare(String(b.nombre), 'es')
+			)
+	return [
+		{
+			nombre: 'Publicadores',
+			tipo: 'publicador',
+			conHoras: false,
+			filas: porTipo('publicador'),
+		},
+		{
+			nombre: 'Auxiliares',
+			tipo: 'auxiliar',
+			conHoras: true,
+			filas: porTipo('auxiliar'),
+		},
+		{
+			nombre: 'Regulares',
+			tipo: 'regular',
+			conHoras: true,
+			filas: porTipo('regular'),
+		},
+	].filter((seccion) => seccion.filas.length > 0)
+})
+
+const usuariosActivos = computed(() =>
+	usuarios.value.filter((cuenta) => cuenta.activo)
+)
+
+function suma(filas, campo) {
+	return filas.reduce((total, fila) => total + Number(fila[campo] || 0), 0)
 }
+
+function marcarCambio() {
+	if (puedeEditarMes.value) hayCambios.value = true
+}
+
+/* ---------- carga ---------- */
+
+async function cargarPublicadores() {
+	const res = await buscarDocumentos('publicadores', [
+		'grupo',
+		'==',
+		numeroGrupo,
+	])
+	publicadores.value = (res || []).sort((a, b) =>
+		String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es')
+	)
+}
+
+// une la ficha de cada publicador con los datos guardados del mes
+function construirFilas() {
+	const previo = new Map(
+		(informe.value?.detalle || []).map((fila) => [fila.publicadorId, fila])
+	)
+	detalleLocal.value = publicadores.value.map((pub) => {
+		const guardado = previo.get(pub.id) || {}
+		return {
+			publicadorId: pub.id,
+			nombre: pub.nombre || '',
+			tipo: pub.auxiliar
+				? 'auxiliar'
+				: pub.regular
+					? 'regular'
+					: 'publicador',
+			informe: Boolean(guardado.informe),
+			horas: Number(guardado.horas || 0),
+			estudios: Number(guardado.estudios || 0),
+			comentario: guardado.comentario || '',
+		}
+	})
+	hayCambios.value = false
+}
+
+async function cargarInforme() {
+	informe.value = null
+	if (!user.value?.uid) {
+		construirFilas()
+		return
+	}
+	try {
+		informe.value = await buscarInforme(numeroGrupo, mes.value)
+	} catch (err) {
+		console.error(err)
+		informe.value = null
+	}
+	construirFilas()
+}
+
+async function cargarGrupo() {
+	try {
+		const docs = await buscarDocumentos('grupos')
+		grupo.value =
+			(docs || []).find((item) => Number(item.numero) === numeroGrupo) || null
+	} catch (err) {
+		console.error(err)
+	}
+}
+
+async function cargarCuentas() {
+	if (!esAdmin.value) return
+	try {
+		usuarios.value = (await listarUsuarios()) || []
+	} catch (err) {
+		console.error(err)
+	}
+}
+
+async function recargarFichas() {
+	await cargarPublicadores()
+	construirFilas()
+}
+
+/* ---------- acciones del informe ---------- */
+
+async function iniciarMes() {
+	if (procesando.value) return
+	procesando.value = true
+	try {
+		informe.value = await iniciarInforme(
+			numeroGrupo,
+			mes.value,
+			publicadores.value,
+			grupo.value?.responsableUid ? [grupo.value.responsableUid] : []
+		)
+		construirFilas()
+		refrescarPendientes()
+		notificar(
+			'Informe iniciado ✔',
+			`Ya puedes llenar el informe de ${nombreMes(mes.value)}.`
+		)
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo iniciar el informe 🚫', 'Inténtalo de nuevo.', true)
+	} finally {
+		procesando.value = false
+	}
+}
+
+async function guardarMes() {
+	if (!informe.value || guardandoInforme.value) return
+	guardandoInforme.value = true
+	try {
+		informe.value.detalle = detalleLocal.value
+		await guardarInforme(informe.value)
+		hayCambios.value = false
+		notificar(
+			'Informe guardado ✔',
+			`Los datos de ${nombreMes(mes.value)} quedaron al día.`
+		)
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo guardar 🚫', 'Ocurrió un error, inténtalo de nuevo.', true)
+	} finally {
+		guardandoInforme.value = false
+	}
+}
+
+async function cerrarMes() {
+	const confirmado = await confirmar({
+		titulo: 'Cerrar y archivar el mes',
+		mensaje: `¿Cerrar el informe de ${nombreMes(
+			mes.value
+		)} del grupo ${numeroGrupo}? Quedará en solo lectura como archivo histórico; un secretario o administrador puede reabrirlo si hace un ajuste.`,
+		etiqueta: 'Cerrar mes',
+	})
+	if (!confirmado || procesando.value) return
+
+	procesando.value = true
+	try {
+		if (hayCambios.value) await guardarMes()
+		await cambiarEstadoInforme(informe.value.id, 'cerrado')
+		await cargarInforme()
+		refrescarPendientes()
+		notificar(
+			'Mes archivado ✔',
+			`El informe de ${nombreMes(mes.value)} quedó cerrado y archivado.`
+		)
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo cerrar el mes 🚫', 'Inténtalo de nuevo.', true)
+	} finally {
+		procesando.value = false
+	}
+}
+
+async function reabrirMes() {
+	const confirmado = await confirmar({
+		titulo: 'Reabrir el mes',
+		mensaje: `¿Reabrir el informe de ${nombreMes(
+			mes.value
+		)} del grupo ${numeroGrupo}? Volverá a estar en borrador para hacer ajustes.`,
+		etiqueta: 'Reabrir',
+	})
+	if (!confirmado || procesando.value) return
+
+	procesando.value = true
+	try {
+		await cambiarEstadoInforme(informe.value.id, 'borrador')
+		await cargarInforme()
+		refrescarPendientes()
+		notificar(
+			'Mes reabierto ✔',
+			`El informe de ${nombreMes(mes.value)} ya puede editarse otra vez.`
+		)
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo reabrir 🚫', 'Inténtalo de nuevo.', true)
+	} finally {
+		procesando.value = false
+	}
+}
+
+/* ---------- ficha de los publicadores ---------- */
 
 async function agregarPublicador() {
-	await guardarActualizarDocumento('publicadores', nuevoPublicador.value)
-		.then(() => {
-			publicadores.value = []
-			precursoresA.value = []
-			precursoresR.value = []
-			nuevoPublicador.value = {
-				nombre: '',
-				bautizado: false,
-				anciano: false,
-				auxiliar: false,
-				regular: false,
-				horas: 0,
-				comentario: '',
-				estudios: 0,
-				grupo: Number(params.numero),
-				informe: false,
-				ministerial: false,
-			}
-			buscarPublicadoresPorGrupo(params.numero)
+	const nombre = nuevoPublicador.value.nombre.trim()
+	if (!nombre) return
+	try {
+		await guardarActualizarDocumento('publicadores', {
+			nombre,
+			bautizado: nuevoPublicador.value.bautizado,
+			anciano: nuevoPublicador.value.anciano,
+			ministerial: nuevoPublicador.value.ministerial,
+			auxiliar: nuevoPublicador.value.auxiliar,
+			regular: nuevoPublicador.value.regular,
+			grupo: numeroGrupo,
 		})
-		.catch((err) => {
-			console.error(err)
-		})
-}
-
-async function onChange(id, data) {
-	await actualizarDocumento('publicadores', id, data)
-		.then(() => {
-			sumarTotales()
-		})
-		.catch((err) => {
-			console.error(err)
-		})
-}
-
-function sumarTotales() {
-	// publicadores
-	let estudiosP = 0
-	// auxiliares
-	let horasPA = 0
-	let estudiosPA = 0
-	// regulares
-	let horasPR = 0
-	let estudiosPR = 0
-
-	// suma Publicadores
-	for (let i in publicadores.value) {
-		const estudios = publicadores.value[i].estudios
-		estudiosP += Number(estudios)
-		estudiosPublicadores.value = estudiosP
-	}
-
-	// suma Auxiliares
-	for (let i in precursoresA.value) {
-		const horas = precursoresA.value[i].horas
-		const estudios = precursoresA.value[i].estudios
-
-		horasPA += Number(horas)
-		estudiosPA += Number(estudios)
-
-		horasPrecursoresA.value = horasPA
-		estudiosPrecursoresA.value = estudiosPA
-	}
-	// suma regulares
-	for (let i in precursoresR.value) {
-		const horas = precursoresR.value[i].horas
-		const estudios = precursoresR.value[i].estudios
-
-		horasPR += Number(horas)
-		estudiosPR += Number(estudios)
-
-		horasPrecursoresR.value = horasPR
-		estudiosPrecursoresR.value = estudiosPR
-	}
-
-	// console.log(horasPrecursoresR.value, estudiosPrecursoresR.value)
-}
-
-async function actualizarPrecursor(id, data) {
-	await onChange(id, data)
-		.then(() => {
-			publicadores.value = []
-			precursoresA.value = []
-			precursoresR.value = []
-			buscarPublicadoresPorGrupo(params.numero)
-		})
-		.catch((err) => {
-			console.error(err)
-		})
-}
-
-function editarCampos() {
-	if (editar.value) {
-		editar.value = false
-	} else {
-		editar.value = true
+		nuevoPublicador.value = {
+			nombre: '',
+			bautizado: false,
+			anciano: false,
+			ministerial: false,
+			auxiliar: false,
+			regular: false,
+		}
+		await recargarFichas()
+		marcarCambio()
+		notificar('Publicador agregado ✔', `${nombre} ya está en el grupo ${numeroGrupo}.`)
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo agregar 🚫', 'Inténtalo de nuevo.', true)
 	}
 }
 
-async function borrarpublicador(publicador) {
+async function guardarNombre(fila) {
+	const nombre = String(fila.nombre || '').trim()
+	if (!nombre) return
+	try {
+		await actualizarDocumento('publicadores', fila.publicadorId, { nombre })
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo guardar el nombre 🚫', 'Inténtalo de nuevo.', true)
+	}
+}
+
+async function cambiarTipo(publicadorId, tipo) {
+	try {
+		await actualizarDocumento('publicadores', publicadorId, {
+			auxiliar: tipo === 'auxiliar',
+			regular: tipo === 'regular',
+		})
+		await recargarFichas()
+		marcarCambio()
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo mover 🚫', 'Inténtalo de nuevo.', true)
+	}
+}
+
+async function borrarPublicador(publicadorId) {
+	const pub = publicadores.value.find((item) => item.id === publicadorId)
 	const confirmado = await confirmar({
 		titulo: 'Eliminar publicador',
-		mensaje: `¿Seguro que quieres eliminar a ${publicador.nombre}? Esta acción no se puede deshacer.`,
+		mensaje: `¿Seguro que quieres eliminar a ${pub?.nombre || 'esta persona'}? Esta acción no se puede deshacer.`,
 	})
 	if (!confirmado) return
 
 	try {
-		await eliminarDocumento('publicadores', publicador.id)
-		publicadores.value = []
-		precursoresA.value = []
-		precursoresR.value = []
-		buscarPublicadoresPorGrupo(params.numero)
+		await eliminarDocumento('publicadores', publicadorId)
+		await recargarFichas()
+		marcarCambio()
 		notificar(
 			'Publicador eliminado 🗑',
-			`${publicador.nombre} ya no está en el grupo ${params.numero}.`,
+			`${pub?.nombre || 'La persona'} ya no está en el grupo ${numeroGrupo}.`,
 			'eliminar'
 		)
 	} catch (err) {
@@ -208,617 +394,510 @@ async function borrarpublicador(publicador) {
 	}
 }
 
-onMounted(() => {
-	buscarPublicadoresPorGrupo(params.numero)
+// solo un administrador define quién es el responsable con cuenta del grupo
+async function cambiarResponsable(uid) {
+	if (!grupo.value) return
+	const elegido = usuarios.value.find((cuenta) => cuenta.id === uid)
+	const datos = {
+		responsableUid: uid || null,
+		responsable: elegido?.nombre || grupo.value.responsable || '',
+	}
+	try {
+		await actualizarDocumento('grupos', grupo.value.id, datos)
+		grupo.value = { ...grupo.value, ...datos }
+		if (informe.value) {
+			informe.value.responsableUids = uid ? [uid] : []
+			await guardarInforme(informe.value).catch(() => {})
+		}
+		notificar(
+			'Responsable actualizado ✔',
+			elegido
+				? `${elegido.nombre} ahora es responsable del grupo ${numeroGrupo}.`
+				: `El grupo ${numeroGrupo} quedó sin responsable con cuenta.`
+		)
+	} catch (err) {
+		console.error(err)
+		notificar('No se pudo actualizar 🚫', 'Inténtalo de nuevo.', true)
+	}
+}
+
+watch(mes, async () => {
+	if (hayCambios.value) {
+		hayCambios.value = false
+		notificar(
+			'Cambios descartados 💬',
+			'Los cambios sin guardar del mes anterior se descartaron.'
+		)
+	}
+	await cargarInforme()
+})
+
+// al iniciar sesión (o si el perfil tarda) se carga el informe del mes
+watch(user, async (valor) => {
+	if (valor?.uid && !informe.value) await cargarInforme()
+})
+
+onMounted(async () => {
+	try {
+		await Promise.all([cargarGrupo(), cargarPublicadores(), cargarCuentas()])
+		await cargarInforme()
+	} finally {
+		cargando.value = false
+	}
 })
 </script>
 
 <template>
-	<div class="pt-3 container listados-grupos">
-		<h3>Grupo Número {{ params.numero }}</h3>
-		<Loading v-if="publicadores.length == 0"></Loading>
-		<div v-else>
-			<!--publicadores -->
-			<table
-				class="table table-responsive table-sm mt-3 table-bordered table-hover"
+	<div class="container vr-page">
+		<PageHeader
+			eyebrow="Grupos"
+			:titulo="`Grupo ${numeroGrupo}`"
+			descripcion="Ficha de los publicadores e informe mensual: el responsable lo llena cada mes y el secretario (SC) lo archiva."
+			volver="/grupos"
+			volver-texto="Volver a grupos"
+		>
+			<span class="vr-chip">
+				<Icon nombre="users" :tamano="14" />
+				{{ totalPersonas }} {{ totalPersonas === 1 ? 'persona' : 'personas' }}
+			</span>
+			<RouterLink
+				:to="`/grupos/${numeroGrupo}/historial`"
+				class="btn btn-light btn-sm"
 			>
-				<thead class="table-primary">
-					<tr>
-						<th scope="col">
-							<div class="d-flex gap-1">
-								<div>Publicadores</div>
-								<div v-if="user.uid">
-									<button
-										v-if="editar"
-										@click="editarCampos()"
-										class="btn btn-secondary p-1"
-									>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											width="16"
-											height="16"
-											fill="currentColor"
-											class="bi bi-pencil"
-											viewBox="0 0 16 16"
-										>
-											<path
-												d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"
-											/>
-										</svg>
-									</button>
-									<button
-										v-else
-										@click="editarCampos()"
-										class="btn btn-primary p-1"
-									>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											width="16"
-											height="16"
-											fill="currentColor"
-											class="bi bi-floppy"
-											viewBox="0 0 16 16"
-										>
-											<path d="M11 2H9v3h2V2Z" />
-											<path
-												d="M1.5 0h11.586a1.5 1.5 0 0 1 1.06.44l1.415 1.414A1.5 1.5 0 0 1 16 2.914V14.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 0 14.5v-13A1.5 1.5 0 0 1 1.5 0ZM1 1.5v13a.5.5 0 0 0 .5.5H2v-4.5A1.5 1.5 0 0 1 3.5 9h9a1.5 1.5 0 0 1 1.5 1.5V15h.5a.5.5 0 0 0 .5-.5V2.914a.5.5 0 0 0-.146-.353l-1.415-1.415A.5.5 0 0 0 13.086 1H13v4.5A1.5 1.5 0 0 1 11.5 7h-7A1.5 1.5 0 0 1 3 5.5V1H1.5a.5.5 0 0 0-.5.5Zm3 4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V1H4v4.5ZM3 15h10v-4.5a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5V15Z"
-											/>
-										</svg>
-									</button>
-								</div>
-							</div>
-						</th>
-						<th v-if="user.uid" scope="col">
-							<div class="text-center">Informe</div>
-						</th>
-						<th v-if="user.uid" scope="col">
-							<div class="text-center">Estudios</div>
-						</th>
-						<th v-if="user.uid" scope="col" class="text-center">Nota</th>
-						<th v-if="user.uid" scope="col" class="text-center">Mover</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr scope="row" v-for="publicador in publicadores">
-						<td class="table-nombre">
-							<input
-								:readonly="editar"
-								type="text"
-								class="form-control border-none"
-								v-model="publicador.nombre"
-								@change="onChange(publicador.id, { nombre: publicador.nombre })"
-							/>
-						</td>
-						<td v-if="user.uid" class="d-flex justify-content-center">
-							<input
-								class="form-check-input predico"
-								type="checkbox"
-								v-model="publicador.informe"
-								@change="
-									onChange(publicador.id, { informe: publicador.informe })
-								"
-							/>
-						</td>
-						<td class="input-estudios" v-if="user.uid">
-							<div class="d-flex justify-content-center">
-								<input
-									type="number"
-									v-model="publicador.estudios"
-									@input="
-										onChange(publicador.id, { estudios: publicador.estudios })
-									"
-                  placeholder="0"
-									class="form-control border-none text-center input-estudios"
-								/>
-							</div>
-						</td>
-						<td v-if="user.uid">
-							<input
-								class="form-control border-none"
-								type="text"
-								v-model="publicador.comentario"
-								@input="
-									onChange(publicador.id, { comentario: publicador.comentario })
-								"
-							/>
-						</td>
-						<td v-if="user.uid">
-							<div class="d-flex gap-1 justify-content-center">
-								<button
-									class="btn btn-secondary p-1"
-									@click="
-										actualizarPrecursor(publicador.id, {
-											auxiliar: true,
-											regular: false,
-										})
-									"
-									type="button"
-								>
-									A
-								</button>
-								<button
-									class="btn btn-primary p-1"
-									@click="
-										actualizarPrecursor(publicador.id, {
-											auxiliar: false,
-											regular: true,
-										})
-									"
-									type="button"
-								>
-									R
-								</button>
-								<button
-									class="btn btn-danger p-1 ms-2"
-									@click="borrarpublicador(publicador)"
-									type="button"
-								>
-									<svg
-										xmlns="http://www.w3.org/2000/svg"
-										width="16"
-										height="16"
-										fill="currentColor"
-										class="bi bi-trash3"
-										viewBox="0 0 16 16"
-									>
-										<path
-											d="M6.5 1h3a.5.5 0 0 1 .5.5v1H6v-1a.5.5 0 0 1 .5-.5ZM11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3A1.5 1.5 0 0 0 5 1.5v1H2.506a.58.58 0 0 0-.01 0H1.5a.5.5 0 0 0 0 1h.538l.853 10.66A2 2 0 0 0 4.885 16h6.23a2 2 0 0 0 1.994-1.84l.853-10.66h.538a.5.5 0 0 0 0-1h-.995a.59.59 0 0 0-.01 0H11Zm1.958 1-.846 10.58a1 1 0 0 1-.997.92h-6.23a1 1 0 0 1-.997-.92L3.042 3.5h9.916Zm-7.487 1a.5.5 0 0 1 .528.47l.5 8.5a.5.5 0 0 1-.998.06L5 5.03a.5.5 0 0 1 .47-.53Zm5.058 0a.5.5 0 0 1 .47.53l-.5 8.5a.5.5 0 1 1-.998-.06l.5-8.5a.5.5 0 0 1 .528-.47ZM8 4.5a.5.5 0 0 1 .5.5v8.5a.5.5 0 0 1-1 0V5a.5.5 0 0 1 .5-.5Z"
-										/>
-									</svg>
-								</button>
-							</div>
-						</td>
-					</tr>
-				</tbody>
-				<tfoot class="table-primary">
-					<tr v-if="user.uid">
-						<th>Total</th>
-						<td></td>
-						<td class="text-center">
-							<b>{{ estudiosPublicadores }}</b>
-						</td>
-						<td></td>
-						<td></td>
-					</tr>
-				</tfoot>
-			</table>
-			<!--Auxiliares -->
-			<table
-				class="table table-responsive table-sm mt-3 table-bordered table-hover"
-			>
-				<thead class="table-primary">
-					<tr>
-						<th scope="col ">
-							<div class="d-flex gap-1">
-								<div>Auxiliares</div>
-								<div v-if="user.uid">
-									<button
-										v-if="editar"
-										@click="editarCampos()"
-										class="btn btn-secondary p-1"
-									>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											width="16"
-											height="16"
-											fill="currentColor"
-											class="bi bi-pencil"
-											viewBox="0 0 16 16"
-										>
-											<path
-												d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"
-											/>
-										</svg>
-									</button>
-									<button
-										v-else
-										@click="editarCampos()"
-										class="btn btn-primary p-1"
-									>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											width="16"
-											height="16"
-											fill="currentColor"
-											class="bi bi-floppy"
-											viewBox="0 0 16 16"
-										>
-											<path d="M11 2H9v3h2V2Z" />
-											<path
-												d="M1.5 0h11.586a1.5 1.5 0 0 1 1.06.44l1.415 1.414A1.5 1.5 0 0 1 16 2.914V14.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 0 14.5v-13A1.5 1.5 0 0 1 1.5 0ZM1 1.5v13a.5.5 0 0 0 .5.5H2v-4.5A1.5 1.5 0 0 1 3.5 9h9a1.5 1.5 0 0 1 1.5 1.5V15h.5a.5.5 0 0 0 .5-.5V2.914a.5.5 0 0 0-.146-.353l-1.415-1.415A.5.5 0 0 0 13.086 1H13v4.5A1.5 1.5 0 0 1 11.5 7h-7A1.5 1.5 0 0 1 3 5.5V1H1.5a.5.5 0 0 0-.5.5Zm3 4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V1H4v4.5ZM3 15h10v-4.5a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5V15Z"
-											/>
-										</svg>
-									</button>
-								</div>
-							</div>
-						</th>
-						<th v-if="user.uid" scope="col">
-							<div class="text-center">Informe</div>
-						</th>
-						<th v-if="user.uid" scope="col">
-							<div class="text-center">Horas</div>
-						</th>
-						<th v-if="user.uid" scope="col">
-							<div class="text-center">Estudios</div>
-						</th>
-						<th v-if="user.uid" scope="col">Nota</th>
-						<th v-if="user.uid" scope="col">Mover</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr scope="row" v-for="publicador in precursoresA">
-						<td class="table-nombre">
-							<input
-								:readonly="editar"
-								type="text"
-								class="form-control border-none"
-								v-model="publicador.nombre"
-								@change="onChange(publicador.id, { nombre: publicador.nombre })"
-							/>
-						</td>
-						<td v-if="user.uid" class="d-flex justify-content-center">
-							<input
-								class="form-check-input predico"
-								type="checkbox"
-								v-model="publicador.informe"
-								@change="
-									onChange(publicador.id, { informe: publicador.informe })
-								"
-							/>
-						</td>
-						<td class="input-estudios" v-if="user.uid">
-							<div class="d-flex justify-content-center">
-								<input
-									type="number"
-									v-model="publicador.horas"
-									@input="onChange(publicador.id, { horas: publicador.horas })"
-									class="form-control border-none text-center input-estudios"
-                  placeholder="0"
-								/>
-							</div>
-						</td>
-						<td class="input-estudios" v-if="user.uid">
-							<div class="d-flex justify-content-center">
-								<input
-									type="number"
-									v-model="publicador.estudios"
-									@input="
-										onChange(publicador.id, { estudios: publicador.estudios })
-									"
-									class="form-control border-none text-center input-estudios"
-                  placeholder="0"
-								/>
-							</div>
-						</td>
-						<td v-if="user.uid">
-							<input
-								class="form-control border-none"
-								type="text"
-								v-model="publicador.comentario"
-								@input="
-									onChange(publicador.id, { comentario: publicador.comentario })
-								"
-							/>
-						</td>
-						<td v-if="user.uid">
-							<div class="d-flex gap-1 justify-content-center">
-								<button
-									class="btn btn-secondary p-1"
-									@click="
-										actualizarPrecursor(publicador.id, {
-											auxiliar: false,
-											regular: false,
-										})
-									"
-									type="button"
-								>
-									P
-								</button>
-								<button
-									class="btn btn-primary p-1"
-									@click="
-										actualizarPrecursor(publicador.id, {
-											auxiliar: false,
-											regular: true,
-										})
-									"
-									type="button"
-								>
-									R
-								</button>
-								<button
-									class="btn btn-danger p-1 ms-2"
-									@click="borrarpublicador(publicador)"
-									type="button"
-								>
-									<svg
-										xmlns="http://www.w3.org/2000/svg"
-										width="16"
-										height="16"
-										fill="currentColor"
-										class="bi bi-trash3"
-										viewBox="0 0 16 16"
-									>
-										<path
-											d="M6.5 1h3a.5.5 0 0 1 .5.5v1H6v-1a.5.5 0 0 1 .5-.5ZM11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3A1.5 1.5 0 0 0 5 1.5v1H2.506a.58.58 0 0 0-.01 0H1.5a.5.5 0 0 0 0 1h.538l.853 10.66A2 2 0 0 0 4.885 16h6.23a2 2 0 0 0 1.994-1.84l.853-10.66h.538a.5.5 0 0 0 0-1h-.995a.59.59 0 0 0-.01 0H11Zm1.958 1-.846 10.58a1 1 0 0 1-.997.92h-6.23a1 1 0 0 1-.997-.92L3.042 3.5h9.916Zm-7.487 1a.5.5 0 0 1 .528.47l.5 8.5a.5.5 0 0 1-.998.06L5 5.03a.5.5 0 0 1 .47-.53Zm5.058 0a.5.5 0 0 1 .47.53l-.5 8.5a.5.5 0 1 1-.998-.06l.5-8.5a.5.5 0 0 1 .528-.47ZM8 4.5a.5.5 0 0 1 .5.5v8.5a.5.5 0 0 1-1 0V5a.5.5 0 0 1 .5-.5Z"
-										/>
-									</svg>
-								</button>
-							</div>
-						</td>
-					</tr>
-				</tbody>
-				<tfoot class="table-primary">
-					<tr v-if="user.uid">
-						<th>Total</th>
-						<td></td>
-						<td class="text-center">
-							<b>{{ horasPrecursoresA }}</b>
-						</td>
-						<td class="text-center">
-							<b>{{ estudiosPrecursoresA }}</b>
-						</td>
-						<td></td>
-						<td></td>
-					</tr>
-				</tfoot>
-			</table>
-			<!--Regulares -->
-			<table
-				class="table table-responsive table-sm mt-3 table-bordered table-hover"
-			>
-				<thead class="table-primary">
-					<tr>
-						<th scope="col ">
-							<div class="d-flex gap-1">
-								<div>Regulares</div>
-								<div v-if="user.uid">
-									<button
-										v-if="editar"
-										@click="editarCampos()"
-										class="btn btn-secondary p-1"
-									>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											width="16"
-											height="16"
-											fill="currentColor"
-											class="bi bi-pencil"
-											viewBox="0 0 16 16"
-										>
-											<path
-												d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"
-											/>
-										</svg>
-									</button>
-									<button
-										v-else
-										@click="editarCampos()"
-										class="btn btn-primary p-1"
-									>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											width="16"
-											height="16"
-											fill="currentColor"
-											class="bi bi-floppy"
-											viewBox="0 0 16 16"
-										>
-											<path d="M11 2H9v3h2V2Z" />
-											<path
-												d="M1.5 0h11.586a1.5 1.5 0 0 1 1.06.44l1.415 1.414A1.5 1.5 0 0 1 16 2.914V14.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 0 14.5v-13A1.5 1.5 0 0 1 1.5 0ZM1 1.5v13a.5.5 0 0 0 .5.5H2v-4.5A1.5 1.5 0 0 1 3.5 9h9a1.5 1.5 0 0 1 1.5 1.5V15h.5a.5.5 0 0 0 .5-.5V2.914a.5.5 0 0 0-.146-.353l-1.415-1.415A.5.5 0 0 0 13.086 1H13v4.5A1.5 1.5 0 0 1 11.5 7h-7A1.5 1.5 0 0 1 3 5.5V1H1.5a.5.5 0 0 0-.5.5Zm3 4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V1H4v4.5ZM3 15h10v-4.5a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5V15Z"
-											/>
-										</svg>
-									</button>
-								</div>
-							</div>
-						</th>
-						<th v-if="user.uid" scope="col">
-							<div class="text-center">Informe</div>
-						</th>
-						<th v-if="user.uid" scope="col">
-							<div class="text-center">Horas</div>
-						</th>
-						<th v-if="user.uid" scope="col">
-							<div class="text-center">Estudios</div>
-						</th>
-						<th v-if="user.uid" scope="col">Nota</th>
-						<th v-if="user.uid" scope="col">Mover</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr scope="row" v-for="publicador in precursoresR">
-						<td class="table-nombre">
-							<input
-								:readonly="editar"
-								type="text"
-								class="form-control border-none"
-								v-model="publicador.nombre"
-								@change="onChange(publicador.id, { nombre: publicador.nombre })"
-							/>
-						</td>
-						<td v-if="user.uid" class="d-flex justify-content-center">
-							<input
-								class="form-check-input predico"
-								type="checkbox"
-								v-model="publicador.informe"
-								@change="
-									onChange(publicador.id, { informe: publicador.informe })
-								"
-							/>
-						</td>
-						<td class="input-estudios" v-if="user.uid">
-							<div class="d-flex justify-content-center">
-								<input
-									type="number"
-									v-model="publicador.horas"
-									@input="onChange(publicador.id, { horas: publicador.horas })"
-									class="form-control border-none text-center input-estudios"
-                  placeholder="0"
-								/>
-							</div>
-						</td>
-						<td class="input-estudios" v-if="user.uid">
-							<div class="d-flex justify-content-center">
-								<input
-									type="number"
-									v-model="publicador.estudios"
-									@input="
-										onChange(publicador.id, { estudios: publicador.estudios })
-									"
-									class="form-control border-none text-center input-estudios"
-                  placeholder="0"
-								/>
-							</div>
-						</td>
-						<td v-if="user.uid">
-							<input
-								class="form-control border-none"
-								type="text"
-								v-model="publicador.comentario"
-								@input="
-									onChange(publicador.id, { comentario: publicador.comentario })
-								"
-							/>
-						</td>
-						<td v-if="user.uid">
-							<div class="d-flex gap-1 justify-content-center">
-								<button
-									class="btn btn-secondary p-1"
-									@click="
-										actualizarPrecursor(publicador.id, {
-											auxiliar: false,
-											regular: false,
-										})
-									"
-									type="button"
-								>
-									P
-								</button>
-								<button
-									class="btn btn-danger p-1 ms-2"
-									@click="borrarpublicador(publicador)"
-									type="button"
-								>
-									<svg
-										xmlns="http://www.w3.org/2000/svg"
-										width="16"
-										height="16"
-										fill="currentColor"
-										class="bi bi-trash3"
-										viewBox="0 0 16 16"
-									>
-										<path
-											d="M6.5 1h3a.5.5 0 0 1 .5.5v1H6v-1a.5.5 0 0 1 .5-.5ZM11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3A1.5 1.5 0 0 0 5 1.5v1H2.506a.58.58 0 0 0-.01 0H1.5a.5.5 0 0 0 0 1h.538l.853 10.66A2 2 0 0 0 4.885 16h6.23a2 2 0 0 0 1.994-1.84l.853-10.66h.538a.5.5 0 0 0 0-1h-.995a.59.59 0 0 0-.01 0H11Zm1.958 1-.846 10.58a1 1 0 0 1-.997.92h-6.23a1 1 0 0 1-.997-.92L3.042 3.5h9.916Zm-7.487 1a.5.5 0 0 1 .528.47l.5 8.5a.5.5 0 0 1-.998.06L5 5.03a.5.5 0 0 1 .47-.53Zm5.058 0a.5.5 0 0 1 .47.53l-.5 8.5a.5.5 0 1 1-.998-.06l.5-8.5a.5.5 0 0 1 .528-.47ZM8 4.5a.5.5 0 0 1 .5.5v8.5a.5.5 0 0 1-1 0V5a.5.5 0 0 1 .5-.5Z"
-										/>
-									</svg>
-								</button>
-							</div>
-						</td>
-					</tr>
-				</tbody>
-				<tfoot class="table-primary">
-					<tr v-if="user.uid">
-						<th>Total</th>
-						<td></td>
-						<td class="text-center">
-							<b>{{ horasPrecursoresR }}</b>
-						</td>
-						<td class="text-center">
-							<b>{{ estudiosPrecursoresR }}</b>
-						</td>
-						<td></td>
-						<td></td>
-					</tr>
-				</tfoot>
-			</table>
-			<!-- agregar Publicador -->
-			<div class="container d-flex justify-content-center">
-				<form
-					@submit.prevent="agregarPublicador()"
-					id="nuevo-publicador"
-					class="card"
-				>
-					<h4 class="card-header">Añadir nuevo publicador</h4>
-					<div class="card-body m-2 d-flex flex-column">
-						<div class="input-group mb-3">
-							<span class="input-group-text" for="nombre">Nombre: </span>
-							<input
-								required
-								type="text"
-								class="form-control"
-								id="nombre"
-								v-model="nuevoPublicador.nombre"
-							/>
-						</div>
-						<div class="ms-3">
-							<label for="bautizado">Bautizado</label>
-							<input
-								type="checkbox"
-								class="form-check-input ms-1"
-								id="bautizado"
-								v-model="nuevoPublicador.bautizado"
-							/>
-							<div>
-								<div>
-									<label for="publicador">Publicador</label>
-									<input
-										class="ms-2"
-										type="radio"
-										id="publicador"
-										checked
-										name="precursor"
-									/>
-								</div>
-								<div class="d-flex gap-4">
-									<div>
-										<label for="auxiliar">Precursor Auxiliar</label>
-										<input
-											class="ms-2"
-											type="radio"
-											name="precursor"
-											id="auxiliar"
-											v-model="nuevoPublicador.auxiliar"
-										/>
-									</div>
-									<div>
-										<label for="regular">Regular</label>
-										<input
-											class="ms-2"
-											type="radio"
-											id="regular"
-											name="precursor"
-											v-model="nuevoPublicador.regular"
-										/>
-									</div>
-								</div>
-							</div>
-							<div class="d-flex gap-4">
-								<div>
-									<label for="ministerial">Ministerial</label>
-									<input
-										class="form-check-input ms-1"
-										type="checkbox"
-										id="ministerial"
-										v-model="nuevoPublicador.ministerial"
-									/>
-								</div>
-								<div>
-									<label for="anciano">Anciano</label>
-									<input
-										class="form-check-input ms-1"
-										type="checkbox"
-										id="anciano"
-										v-model="nuevoPublicador.anciano"
-									/>
-								</div>
-							</div>
-						</div>
-						<button class="btn btn-primary mt-3">Agregar</button>
-					</div>
-				</form>
+				<Icon nombre="folder" :tamano="15" class="me-1" />
+				Historial
+			</RouterLink>
+		</PageHeader>
+
+		<div class="vr-group-stats" aria-label="Resumen del grupo">
+			<div class="vr-group-stat">
+				<span class="vr-group-stat-label">Personas</span>
+				<strong>{{ totalPersonas }}</strong>
+			</div>
+			<div class="vr-group-stat">
+				<span class="vr-group-stat-label">Publicadores</span>
+				<strong>{{ cuenta('publicador') }}</strong>
+			</div>
+			<div class="vr-group-stat">
+				<span class="vr-group-stat-label">Precursores</span>
+				<strong>{{ cuenta('auxiliar') + cuenta('regular') }}</strong>
+				<span class="vr-group-stat-hint">
+					{{ cuenta('auxiliar') }} aux. · {{ cuenta('regular') }} reg.
+				</span>
+			</div>
+			<div class="vr-group-stat">
+				<span class="vr-group-stat-label">Estudios</span>
+				<strong>{{ informe || hayCambios ? totales.estudios : '—' }}</strong>
+			</div>
+			<div class="vr-group-stat">
+				<span class="vr-group-stat-label">Horas</span>
+				<strong>{{ informe || hayCambios ? totales.horas : '—' }}</strong>
+				<span class="vr-group-stat-hint">de precursores</span>
 			</div>
 		</div>
+
+		<!-- barra del informe del mes -->
+		<div v-if="user?.uid" class="vr-panel mb-3">
+			<div
+				class="d-flex flex-wrap align-items-center justify-content-between gap-2"
+			>
+				<div class="d-flex flex-wrap align-items-center gap-2">
+					<label for="mes-informe" class="form-label mb-0 small text-secondary">
+						Mes del informe
+					</label>
+					<select
+						id="mes-informe"
+						class="form-select form-select-sm w-auto"
+						v-model="mes"
+					>
+						<option v-for="m in meses" :key="m" :value="m">
+							{{ nombreMes(m) }}
+						</option>
+					</select>
+					<span
+						v-if="informe"
+						class="badge"
+						:class="informeCerrado ? 'text-bg-success' : 'text-bg-warning'"
+					>
+						{{ informeCerrado ? 'Cerrado' : 'Borrador' }}
+					</span>
+					<span v-else class="badge text-bg-secondary">Sin informe</span>
+				</div>
+				<div class="d-flex flex-wrap gap-1">
+					<button
+						v-if="!informe"
+						type="button"
+						class="btn btn-primary btn-sm"
+						:disabled="procesando || !puedeLlenar"
+						@click="iniciarMes()"
+					>
+						Iniciar informe
+					</button>
+					<template v-if="informe">
+						<button
+							v-if="puedeEditarMes"
+							type="button"
+							class="btn btn-primary btn-sm"
+							:disabled="guardandoInforme || !hayCambios"
+							@click="guardarMes()"
+						>
+							<span
+								v-if="guardandoInforme"
+								class="spinner-border spinner-border-sm me-1"
+								aria-hidden="true"
+							></span>
+							{{ hayCambios ? 'Guardar informe' : 'Guardado' }}
+						</button>
+						<button
+							v-if="puedeCerrar"
+							type="button"
+							class="btn btn-light btn-sm"
+							@click="cerrarMes()"
+						>
+							Cerrar mes
+						</button>
+						<button
+							v-if="puedeReabrir"
+							type="button"
+							class="btn btn-light btn-sm"
+							@click="reabrirMes()"
+						>
+							Reabrir mes
+						</button>
+					</template>
+					<RouterLink
+						:to="`/grupos/${numeroGrupo}/historial`"
+						class="btn btn-light btn-sm"
+					>
+						Ver historial
+					</RouterLink>
+				</div>
+			</div>
+			<p v-if="informeCerrado" class="small text-secondary mt-2 mb-0">
+				<Icon nombre="lock" :tamano="14" class="me-1" />
+				Informe archivado en solo lectura. Un secretario o administrador puede
+				reabrirlo si hace falta un ajuste.
+			</p>
+			<p v-else-if="informe && !puedeLlenar" class="small text-secondary mt-2 mb-0">
+				<Icon nombre="info" :tamano="14" class="me-1" />
+				Solo el responsable del grupo, el secretario (SC) o un administrador
+				pueden editar este informe.
+			</p>
+			<p v-if="hayCambios" class="small text-warning mt-2 mb-0">
+				<Icon nombre="alert" :tamano="14" class="me-1" />
+				Hay cambios sin guardar en este mes.
+			</p>
+		</div>
+
+		<!-- responsable del grupo (solo administrador) -->
+		<section v-if="esAdmin && grupo" class="vr-panel mb-3">
+			<p class="vr-eyebrow mb-1">Grupo</p>
+			<h2 class="h5 mb-2">Responsable del grupo</h2>
+			<label for="responsable-grupo" class="form-label small">
+				Usuario responsable (edita y llena el informe de cada mes)
+			</label>
+			<select
+				id="responsable-grupo"
+				class="form-select"
+				style="max-width: 24rem"
+				:value="grupo.responsableUid || ''"
+				@change="cambiarResponsable($event.target.value)"
+			>
+				<option value="">Sin responsable con cuenta</option>
+				<option v-for="cuenta in usuariosActivos" :key="cuenta.id" :value="cuenta.id">
+					{{ cuenta.nombre }} ({{ cuenta.email }})
+				</option>
+			</select>
+			<p class="small text-secondary mt-2 mb-0">
+				Al elegir un responsable con cuenta, su nombre aparece en la tarjeta del
+				grupo y el informe del mes se le suma como pendiente.
+			</p>
+		</section>
+
+		<div v-if="cargando" class="vr-panel">
+			<div class="d-flex align-items-center gap-3">
+				<div class="vr-skeleton" style="width: 3rem; height: 3rem; border-radius: 10px"></div>
+				<div class="flex-grow-1">
+					<div class="vr-skeleton mb-2" style="height: 0.9rem; width: 45%"></div>
+					<div class="vr-skeleton" style="height: 0.8rem; width: 70%"></div>
+				</div>
+			</div>
+		</div>
+
+		<template v-else>
+			<EmptyState
+				v-if="sinDatos"
+				icono="users"
+				titulo="Este grupo todavía no tiene publicadores"
+				mensaje="Agrega el primero con el formulario que aparece más abajo."
+			/>
+
+			<section
+				v-for="seccion in secciones"
+				:key="seccion.tipo"
+				class="vr-table-wrap mt-3"
+			>
+				<table class="table table-sm table-hover align-middle">
+					<thead>
+						<tr>
+							<th scope="col">{{ seccion.nombre }}</th>
+							<th v-if="user?.uid" scope="col" class="text-center">
+								Informe
+							</th>
+							<th
+								v-if="user?.uid && seccion.conHoras"
+								scope="col"
+								class="text-center"
+							>
+								Horas
+							</th>
+							<th v-if="user?.uid" scope="col" class="text-center">
+								Estudios
+							</th>
+							<th v-if="user?.uid" scope="col" class="text-center">Nota</th>
+							<th v-if="user?.uid" scope="col" class="text-center">Mover</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr v-for="fila in seccion.filas" :key="fila.publicadorId">
+							<td class="table-nombre">
+								<input
+									type="text"
+									class="form-control border-none"
+									v-model="fila.nombre"
+									:readonly="!nombresEditables"
+									@change="guardarNombre(fila)"
+								/>
+							</td>
+							<td v-if="user?.uid" class="text-center">
+								<input
+									class="form-check-input predico"
+									type="checkbox"
+									v-model="fila.informe"
+									:disabled="!puedeEditarMes"
+									@change="marcarCambio()"
+								/>
+							</td>
+							<td v-if="user?.uid && seccion.conHoras" class="text-center">
+								<input
+									type="number"
+									min="0"
+									placeholder="0"
+									class="form-control border-none text-center input-estudios"
+									v-model.number="fila.horas"
+									:disabled="!puedeEditarMes"
+									@input="marcarCambio()"
+								/>
+							</td>
+							<td v-if="user?.uid" class="text-center">
+								<input
+									type="number"
+									min="0"
+									placeholder="0"
+									class="form-control border-none text-center input-estudios"
+									v-model.number="fila.estudios"
+									:disabled="!puedeEditarMes"
+									@input="marcarCambio()"
+								/>
+							</td>
+							<td v-if="user?.uid">
+								<input
+									class="form-control border-none"
+									type="text"
+									v-model="fila.comentario"
+									:disabled="!puedeEditarMes"
+									@input="marcarCambio()"
+								/>
+							</td>
+							<td v-if="user?.uid">
+								<div class="d-flex gap-1 justify-content-center">
+									<button
+										v-if="seccion.tipo !== 'publicador'"
+										class="btn btn-secondary p-1"
+										type="button"
+										:disabled="!puedeLlenar"
+										@click="cambiarTipo(fila.publicadorId, 'publicador')"
+									>
+										P
+									</button>
+									<button
+										v-if="seccion.tipo !== 'auxiliar'"
+										class="btn btn-secondary p-1"
+										type="button"
+										:disabled="!puedeLlenar"
+										@click="cambiarTipo(fila.publicadorId, 'auxiliar')"
+									>
+										A
+									</button>
+									<button
+										v-if="seccion.tipo !== 'regular'"
+										class="btn btn-primary p-1"
+										type="button"
+										:disabled="!puedeLlenar"
+										@click="cambiarTipo(fila.publicadorId, 'regular')"
+									>
+										R
+									</button>
+									<button
+										class="btn btn-danger p-1 ms-2"
+										type="button"
+										:disabled="!puedeLlenar"
+										@click="borrarPublicador(fila.publicadorId)"
+										aria-label="Eliminar publicador"
+									>
+										<Icon nombre="trash" :tamano="14" />
+									</button>
+								</div>
+							</td>
+						</tr>
+					</tbody>
+					<tfoot>
+						<tr v-if="user?.uid">
+							<th>Total</th>
+							<td class="text-center">
+								<b>
+									{{ seccion.filas.filter((f) => f.informe).length }}/{{
+										seccion.filas.length
+									}}
+								</b>
+							</td>
+							<td v-if="seccion.conHoras" class="text-center">
+								<b>{{ suma(seccion.filas, 'horas') }}</b>
+							</td>
+							<td class="text-center">
+								<b>{{ suma(seccion.filas, 'estudios') }}</b>
+							</td>
+							<td></td>
+							<td></td>
+						</tr>
+					</tfoot>
+				</table>
+			</section>
+
+			<!-- agregar publicador -->
+			<section v-if="user?.uid" id="nuevo-publicador" class="vr-panel mt-4">
+				<div class="d-flex flex-wrap align-items-end justify-content-between gap-2">
+					<div>
+						<p class="vr-eyebrow mb-1">Nuevo</p>
+						<h2 class="h5 mb-0">Añadir publicador</h2>
+					</div>
+					<span class="vr-chip">Grupo {{ numeroGrupo }}</span>
+				</div>
+
+				<form class="row g-3 mt-1" @submit.prevent="agregarPublicador()">
+					<div class="col-12 col-md-5">
+						<label for="nombre" class="form-label">Nombre completo</label>
+						<input
+							required
+							type="text"
+							class="form-control"
+							id="nombre"
+							placeholder="Nombre y apellido"
+							v-model="nuevoPublicador.nombre"
+						/>
+					</div>
+
+					<div class="col-12 col-md-7">
+						<label class="form-label d-block">Tipo de publicador</label>
+						<div class="d-flex flex-wrap gap-3">
+							<div class="form-check">
+								<input
+									class="form-check-input"
+									type="radio"
+									id="publicador"
+									name="precursor"
+									:checked="
+										!nuevoPublicador.auxiliar && !nuevoPublicador.regular
+									"
+									@change="
+										nuevoPublicador.auxiliar = false;
+										nuevoPublicador.regular = false
+									"
+								/>
+								<label class="form-check-label" for="publicador">
+									Publicador
+								</label>
+							</div>
+							<div class="form-check">
+								<input
+									class="form-check-input"
+									type="radio"
+									name="precursor"
+									id="auxiliar"
+									:checked="nuevoPublicador.auxiliar"
+									@change="
+										nuevoPublicador.auxiliar = true;
+										nuevoPublicador.regular = false
+									"
+								/>
+								<label class="form-check-label" for="auxiliar">
+									Precursor auxiliar
+								</label>
+							</div>
+							<div class="form-check">
+								<input
+									class="form-check-input"
+									type="radio"
+									name="precursor"
+									id="regular"
+									:checked="nuevoPublicador.regular"
+									@change="
+										nuevoPublicador.auxiliar = false;
+										nuevoPublicador.regular = true
+									"
+								/>
+								<label class="form-check-label" for="regular">
+									Precursor regular
+								</label>
+							</div>
+						</div>
+					</div>
+
+					<div class="col-12">
+						<div class="d-flex flex-wrap gap-4">
+							<div class="form-check">
+								<input
+									class="form-check-input"
+									type="checkbox"
+									id="bautizado"
+									v-model="nuevoPublicador.bautizado"
+								/>
+								<label class="form-check-label" for="bautizado">
+									Bautizado
+								</label>
+							</div>
+							<div class="form-check">
+								<input
+									class="form-check-input"
+									type="checkbox"
+									id="ministerial"
+									v-model="nuevoPublicador.ministerial"
+								/>
+								<label class="form-check-label" for="ministerial">
+									Ministerial
+								</label>
+							</div>
+							<div class="form-check">
+								<input
+									class="form-check-input"
+									type="checkbox"
+									id="anciano"
+									v-model="nuevoPublicador.anciano"
+								/>
+								<label class="form-check-label" for="anciano">Anciano</label>
+							</div>
+						</div>
+					</div>
+
+					<div class="col-12">
+						<button type="submit" class="btn btn-primary">
+							<Icon nombre="plus" :tamano="16" class="me-1" />
+							Agregar publicador
+						</button>
+					</div>
+				</form>
+			</section>
+		</template>
 	</div>
 </template>
 
@@ -851,7 +930,58 @@ input[type='checkbox'] {
 	min-height: 2rem;
 	min-width: 2rem;
 }
+.vr-group-stats {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 0.65rem;
+	margin-bottom: 1.25rem;
+}
+
+.vr-group-stat {
+	display: flex;
+	flex-direction: column;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--vr-border);
+	border-radius: var(--vr-radius);
+	background: var(--vr-surface);
+	box-shadow: var(--vr-shadow-sm);
+}
+
+.vr-group-stat-label {
+	color: var(--vr-muted);
+	font-size: 0.68rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.vr-group-stat strong {
+	margin-top: 0.25rem;
+	font-size: 1.45rem;
+	font-weight: 700;
+	letter-spacing: -0.03em;
+	line-height: 1;
+}
+
+.vr-group-stat-hint {
+	margin-top: 0.3rem;
+	color: var(--vr-muted);
+	font-size: 0.72rem;
+}
+
 #nuevo-publicador {
-	min-width: 40%;
+	min-width: 0;
+}
+
+@media (max-width: 991.98px) {
+	.vr-group-stats {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 575.98px) {
+	.vr-group-stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
 }
 </style>

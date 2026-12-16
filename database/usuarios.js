@@ -9,6 +9,8 @@ import {
 	runTransaction,
 	onSnapshot,
 	serverTimestamp,
+	query,
+	where,
 } from 'firebase/firestore'
 import { signOut } from 'firebase/auth'
 import { auth, db, firebaseConfig } from '@db'
@@ -22,8 +24,16 @@ const perfilListo = ref(false)
 
 const esAdmin = computed(() => perfil.value?.rol === 'admin')
 const esCoordinador = computed(() => perfil.value?.rol === 'corc')
+// secretario (SC): archiva y cierra los informes mensuales de los grupos
+const esSecretario = computed(() => perfil.value?.rol === 'secretario')
 const usuarioActivo = computed(
 	() => user.value?.uid != undefined && perfil.value?.activo === true
+)
+// el secretario o el administrador cierran (archivan) el mes de un informe
+const puedeCerrarInformes = computed(
+	() =>
+		usuarioActivo.value &&
+		(perfil.value?.rol === 'admin' || perfil.value?.rol === 'secretario')
 )
 // administrador o coordinador de conferencias (CORC), con cuenta activa
 const puedeEditarAgenda = computed(
@@ -35,7 +45,7 @@ const puedeEditarAgenda = computed(
 let desuscribirPerfil = null
 
 // roles válidos de la aplicación
-const ROLES = ['usuario', 'admin', 'corc']
+const ROLES = ['usuario', 'corc', 'secretario', 'admin']
 
 function rolValido(rol) {
 	return ROLES.includes(rol) ? rol : 'usuario'
@@ -60,6 +70,10 @@ function perfilLocal(datos) {
 		nombre: datos.nombre,
 		rol: datos.rol,
 		activo: datos.activo,
+		// vínculo con un anciano o ministerial y con los grupos donde sirve
+		personaId: datos.personaId || null,
+		personaTipo: datos.personaTipo || null,
+		grupos: Array.isArray(datos.grupos) ? datos.grupos : [],
 		creadoEn: datos.creadoEn,
 		creadoPor: datos.creadoPor,
 	}
@@ -200,7 +214,7 @@ async function listarUsuarios() {
 
 // crea la cuenta en Firebase Authentication por la API REST para que la
 // sesión del administrador no se vea alterada (el token devuelto se descarta)
-async function crearCuenta(emailNuevo, passwordNueva, nombre, rol) {
+async function crearCuenta(emailNuevo, passwordNueva, nombre, rol, vinculo) {
 	const respuesta = await fetch(
 		`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${firebaseConfig.apiKey}`,
 		{
@@ -223,6 +237,9 @@ async function crearCuenta(emailNuevo, passwordNueva, nombre, rol) {
 		nombre: nombre || emailNuevo,
 		rol: rolValido(rol),
 		activo: true,
+		personaId: vinculo?.personaId || null,
+		personaTipo: vinculo?.personaId ? vinculo.personaTipo : null,
+		grupos: normalizarGrupos(vinculo?.grupos),
 		creadoPor: user.value?.uid || null,
 		creadoEn: serverTimestamp(),
 	}
@@ -233,6 +250,66 @@ async function crearCuenta(emailNuevo, passwordNueva, nombre, rol) {
 
 async function cambiarRol(uid, rol) {
 	await updateDoc(doc(db, 'usuarios', uid), { rol: rolValido(rol) })
+}
+
+/* ---------- vínculo usuario ↔ anciano/ministerial ↔ grupos ---------- */
+
+function normalizarGrupos(grupos) {
+	if (!Array.isArray(grupos)) return []
+	return [...new Set(grupos.map(Number).filter((n) => Number.isFinite(n) && n > 0))].sort(
+		(a, b) => a - b
+	)
+}
+
+// cuenta (si existe) vinculada a una persona; la relación es 1 a 1
+async function usuarioDePersona(personaId) {
+	if (!personaId) return null
+	const snap = await getDocs(
+		query(collection(db, 'usuarios'), where('personaId', '==', personaId))
+	)
+	let encontrado = null
+	snap.forEach((documento) => {
+		encontrado = { id: documento.id, ...documento.data() }
+	})
+	return encontrado
+}
+
+// asocia una cuenta con un anciano o ministerial y con los grupos donde
+// sirve (solo administradores; las reglas de Firestore lo verifican)
+async function actualizarVinculo(uid, vinculo) {
+	const personaId = vinculo?.personaId || null
+	const personaTipo = personaId ? vinculo.personaTipo : null
+	const grupos = normalizarGrupos(vinculo?.grupos)
+
+	// una persona solo puede tener una cuenta: si otra cuenta la tenía,
+	// se le quita el enlace
+	if (personaId && personaTipo) {
+		const dueno = await usuarioDePersona(personaId)
+		if (dueno && dueno.id !== uid) {
+			await updateDoc(doc(db, 'usuarios', dueno.id), {
+				personaId: null,
+				personaTipo: null,
+			})
+		}
+	}
+
+	const actual = await getDoc(doc(db, 'usuarios', uid))
+	const anteriorId = actual.data()?.personaId || null
+	const anteriorTipo = actual.data()?.personaTipo || null
+
+	// se limpia el enlace inverso de la persona anterior
+	if (anteriorId && anteriorTipo && anteriorId !== personaId) {
+		await updateDoc(doc(db, anteriorTipo, anteriorId), { usuarioUid: null })
+	}
+
+	await updateDoc(doc(db, 'usuarios', uid), { personaId, personaTipo, grupos })
+
+	// enlace inverso en la persona: permite saber (sin leer `usuarios`)
+	// si un anciano o ministerial ya tiene cuenta, por ejemplo para
+	// asignarle sus conferencias como pendientes
+	if (personaId && personaTipo) {
+		await updateDoc(doc(db, personaTipo, personaId), { usuarioUid: uid })
+	}
 }
 
 // "eliminar" un usuario lo desactiva: no podrá usar la aplicación,
@@ -283,6 +360,8 @@ export {
 	perfilListo,
 	esAdmin,
 	esCoordinador,
+	esSecretario,
+	puedeCerrarInformes,
 	puedeEditarAgenda,
 	usuarioActivo,
 	cargarPerfil,
@@ -291,4 +370,6 @@ export {
 	cambiarRol,
 	activarUsuario,
 	enviarRestablecerPassword,
+	usuarioDePersona,
+	actualizarVinculo,
 }

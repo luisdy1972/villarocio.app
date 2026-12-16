@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute, RouterLink } from 'vue-router'
+import { useRoute } from 'vue-router'
 import {
 	collection,
 	doc,
@@ -13,33 +13,36 @@ import {
 	updateDoc,
 	serverTimestamp,
 } from 'firebase/firestore'
-import { user, db, puedeEditarAgenda } from '@db'
-import { Loading } from '@components'
+import { Modal } from 'bootstrap'
+import { user, db, puedeEditarAgenda, refrescarPendientes } from '@db'
+import { PageHeader, AgendaNav, EmptyState, Icon } from '@components'
 import { confirmar } from '@/assets/js/confirmacion.js'
 import { notificar } from '@/assets/js/avisos.js'
+import { abrirWhatsApp, mensajeAsignacion } from '@/assets/js/whatsapp.js'
+import {
+	fechaLarga,
+	hoyISO,
+	partesFecha,
+	compararFechas,
+} from '@/assets/js/fechas.js'
 
 const route = useRoute()
 
 const TIPOS = ['ancianos', 'ministeriales']
-const DIAS = [
-	'Domingo',
-	'Lunes',
-	'Martes',
-	'Miércoles',
-	'Jueves',
-	'Viernes',
-	'Sábado',
-]
 
 const persona = ref(null)
 const asignaciones = ref([])
 const cargando = ref(true)
 const noExiste = ref(false)
 const guardando = ref(false)
-
-const nueva = ref({ fecha: '', congregacion: '', comentario: '' })
-const editandoId = ref(null)
-const enEdicion = ref({ fecha: '', congregacion: '', comentario: '' })
+const modo = ref('nuevo')
+const mostrarHistorial = ref(false)
+const formulario = ref({
+	id: null,
+	fecha: '',
+	congregacion: '',
+	comentario: '',
+})
 
 const tipo = computed(() =>
 	TIPOS.includes(route.params.tipo) ? route.params.tipo : null
@@ -55,36 +58,43 @@ const volver = computed(() =>
 		: '/agenda/ancianos'
 )
 
-// fecha de hoy en formato local AAAA-MM-DD (sin desfase por huso horario)
-function hoyISO() {
-	const hoy = new Date()
-	const mes = String(hoy.getMonth() + 1).padStart(2, '0')
-	const dia = String(hoy.getDate()).padStart(2, '0')
-	return `${hoy.getFullYear()}-${mes}-${dia}`
+const iniciales = computed(() =>
+	String(persona.value?.nombre || '?')
+		.split(' ')
+		.filter(Boolean)
+		.slice(0, 2)
+		.map((parte) => parte[0])
+		.join('')
+		.toUpperCase()
+)
+
+const proximas = computed(() =>
+	asignaciones.value
+		.filter((asignacion) => asignacion.fecha >= hoyISO())
+		.sort((a, b) => compararFechas(a.fecha, b.fecha))
+)
+
+const pasadas = computed(() =>
+	asignaciones.value
+		.filter((asignacion) => asignacion.fecha < hoyISO())
+		.sort((a, b) => compararFechas(b.fecha, a.fecha))
+)
+
+const proxima = computed(() => proximas.value[0])
+
+function modal() {
+	return Modal.getOrCreateInstance(
+		document.getElementById('modal-asignacion')
+	)
 }
 
-// "Sábado 25-10-2026"
-function fechaLarga(iso) {
-	if (!iso) return '—'
-	const partes = String(iso).split('-').map(Number)
-	if (partes.length !== 3 || partes.some((p) => Number.isNaN(p))) return iso
-	const [anio, mes, dia] = partes
-	const fecha = new Date(anio, mes - 1, dia)
-	if (
-		fecha.getFullYear() !== anio ||
-		fecha.getMonth() !== mes - 1 ||
-		fecha.getDate() !== dia
-	) {
-		return iso
+function fechaBadge(iso) {
+	const partes = partesFecha(iso)
+	if (!partes) return { dia: '—', mes: '—' }
+	return {
+		dia: String(partes.dia).padStart(2, '0'),
+		mes: partes.mesCorto,
 	}
-	return `${DIAS[fecha.getDay()]} ${String(dia).padStart(2, '0')}-${String(
-		mes
-	).padStart(2, '0')}-${anio}`
-}
-
-// las fechas anteriores a hoy se muestran subrayadas
-function pasada(iso) {
-	return Boolean(iso) && iso < hoyISO()
 }
 
 async function cargarAsignaciones() {
@@ -98,9 +108,7 @@ async function cargarAsignaciones() {
 	snapshot.forEach((documento) => {
 		lista.push({ id: documento.id, ...documento.data() })
 	})
-	// orden cronológico ascendente
-	lista.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0))
-	asignaciones.value = lista
+	asignaciones.value = lista.sort((a, b) => compararFechas(a.fecha, b.fecha))
 }
 
 async function cargarPersona() {
@@ -137,71 +145,76 @@ async function cargarPersona() {
 	}
 }
 
-async function guardarAsignacion() {
+function abrirNuevo() {
+	modo.value = 'nuevo'
+	formulario.value = {
+		id: null,
+		fecha: '',
+		congregacion: '',
+		comentario: '',
+	}
+	modal().show()
+}
+
+function abrirEditar(asignacion) {
+	modo.value = 'editar'
+	formulario.value = {
+		id: asignacion.id,
+		fecha: asignacion.fecha || '',
+		congregacion: asignacion.congregacion || '',
+		comentario: asignacion.comentario || '',
+	}
+	modal().show()
+}
+
+async function guardar() {
 	if (guardando.value) return
-	const fecha = nueva.value.fecha
-	const congregacion = nueva.value.congregacion.trim()
+	const fecha = formulario.value.fecha
+	const congregacion = formulario.value.congregacion.trim()
 	if (!fecha || !congregacion) return
 
 	guardando.value = true
 	try {
-		await addDoc(collection(db, 'asignaciones'), {
-			tipo: tipo.value,
-			personaId: persona.value.id,
-			fecha,
-			congregacion,
-			comentario: nueva.value.comentario.trim(),
-			creadoEn: serverTimestamp(),
-			creadoPor: user.value?.uid || null,
-		})
-		notificar(
-			'Asignación guardada ✔',
-			`${fechaLarga(fecha)} — ${congregacion}`
-		)
-		nueva.value = { fecha: '', congregacion: '', comentario: '' }
+		if (modo.value === 'editar') {
+			await updateDoc(doc(db, 'asignaciones', formulario.value.id), {
+				fecha,
+				congregacion,
+				comentario: formulario.value.comentario.trim(),
+			})
+			notificar('Asignación actualizada ✔', `${fechaLarga(fecha)} — ${congregacion}`)
+		} else {
+			await addDoc(collection(db, 'asignaciones'), {
+				tipo: tipo.value,
+				personaId: persona.value.id,
+				// si la persona tiene cuenta vinculada, la asignación se le
+				// suma como pendiente a ese usuario
+				uid: persona.value.usuarioUid || null,
+				estado: 'pendiente',
+				fecha,
+				congregacion,
+				comentario: formulario.value.comentario.trim(),
+				creadoEn: serverTimestamp(),
+				creadoPor: user.value?.uid || null,
+			})
+			notificar('Asignación guardada ✔', `${fechaLarga(fecha)} — ${congregacion}`)
+			// si la persona eres tú, el punto de Pendientes se enciende ya
+			refrescarPendientes()
+		}
+		modal().hide()
 		await cargarAsignaciones()
 	} catch (error) {
 		console.error(error)
-		notificar('No se pudo guardar 🚫', 'Ocurrió un error, inténtalo de nuevo.', true)
+		notificar(
+			'No se pudo guardar 🚫',
+			'Ocurrió un error, inténtalo de nuevo.',
+			true
+		)
 	} finally {
 		guardando.value = false
 	}
 }
 
-function editarAsignacion(asignacion) {
-	editandoId.value = asignacion.id
-	enEdicion.value = {
-		fecha: asignacion.fecha || '',
-		congregacion: asignacion.congregacion || '',
-		comentario: asignacion.comentario || '',
-	}
-}
-
-function cancelarEdicion() {
-	editandoId.value = null
-}
-
-async function guardarEdicion(id) {
-	const fecha = enEdicion.value.fecha
-	const congregacion = enEdicion.value.congregacion.trim()
-	if (!fecha || !congregacion) return
-
-	try {
-		await updateDoc(doc(db, 'asignaciones', id), {
-			fecha,
-			congregacion,
-			comentario: enEdicion.value.comentario.trim(),
-		})
-		notificar('Asignación actualizada ✔', `${fechaLarga(fecha)} — ${congregacion}`)
-		editandoId.value = null
-		await cargarAsignaciones()
-	} catch (error) {
-		console.error(error)
-		notificar('No se pudo guardar 🚫', 'Ocurrió un error, inténtalo de nuevo.', true)
-	}
-}
-
-async function eliminarAsignacion(asignacion) {
+async function eliminar(asignacion) {
 	const confirmado = await confirmar({
 		titulo: 'Eliminar asignación',
 		mensaje: `¿Seguro que quieres eliminar la asignación del ${fechaLarga(
@@ -212,16 +225,28 @@ async function eliminarAsignacion(asignacion) {
 
 	try {
 		await deleteDoc(doc(db, 'asignaciones', asignacion.id))
-		notificar(
-			'Asignación eliminada 🗑',
-			'La asignación fue borrada de la agenda.',
-			'eliminar'
-		)
+		notificar('Asignación eliminada 🗑', 'La asignación fue borrada de la agenda.')
 		await cargarAsignaciones()
+		refrescarPendientes()
 	} catch (error) {
 		console.error(error)
-		notificar('No se pudo eliminar 🚫', 'Ocurrió un error, inténtalo de nuevo.', true)
+		notificar('No se pudo eliminar 🚫', 'Inténtalo de nuevo.', true)
 	}
+}
+
+function avisarWhatsApp(asignacion) {
+	if (!persona.value?.telefono) {
+		notificar(
+			'Sin número de teléfono 📵',
+			`Agrega el celular de ${persona.value?.nombre || 'esta persona'} en la lista de ${tituloTipo.value.toLowerCase()} para avisarle por WhatsApp.`,
+			true
+		)
+		return
+	}
+	abrirWhatsApp(
+		persona.value.telefono,
+		mensajeAsignacion(asignacion, persona.value.nombre)
+	)
 }
 
 watch(
@@ -229,95 +254,321 @@ watch(
 	() => cargarPersona()
 )
 
-onMounted(() => {
-	cargarPersona()
-})
+onMounted(cargarPersona)
 </script>
 
 <template>
-	<section class="container pb-5">
-		<div class="pt-4 pb-3 border-bottom d-flex flex-wrap gap-2 justify-content-between align-items-center">
-			<div class="d-flex align-items-center gap-2 flex-wrap">
-				<RouterLink :to="volver" class="btn btn-sm btn-outline-secondary">
-					← {{ tituloTipo }}
-				</RouterLink>
-				<h2 class="m-0">
-					Agenda de
-					<span v-if="persona">{{ persona.nombre }}</span>
-					<span v-else-if="!cargando && !noExiste">…</span>
-				</h2>
+	<div class="container vr-page">
+		<PageHeader
+			:eyebrow="tituloTipo"
+			:titulo="persona ? `Agenda de ${persona.nombre}` : 'Agenda personal'"
+			descripcion="Congregaciones que visitan y fechas asignadas. Las asignaciones pasadas quedan guardadas en el historial."
+			:volver="volver"
+			:volver-texto="`Volver a ${tituloTipo}`"
+		>
+			<span v-if="persona" class="vr-chip">
+				<span class="vr-avatar" style="width: 1.5rem; height: 1.5rem; font-size: 0.6rem">
+					{{ iniciales }}
+				</span>
+				{{ tituloTipo }}
+			</span>
+			<span v-if="persona?.telefono" class="vr-chip">
+				<Icon nombre="phone" :tamano="13" class="me-1" />
+				{{ persona.telefono }}
+			</span>
+			<button
+				v-if="puedeEditarAgenda && persona"
+				type="button"
+				class="btn btn-primary btn-sm"
+				@click="abrirNuevo()"
+			>
+				<Icon nombre="plus" :tamano="15" class="me-1" />
+				Nueva asignación
+			</button>
+		</PageHeader>
+
+		<AgendaNav />
+
+		<div v-if="cargando" class="vr-panel">
+			<div class="d-flex gap-3">
+				<div class="vr-skeleton" style="width: 4rem; height: 4rem; border-radius: 12px"></div>
+				<div class="flex-grow-1">
+					<div class="vr-skeleton mb-2" style="height: 0.8rem; width: 35%"></div>
+					<div class="vr-skeleton mb-2" style="height: 1.1rem; width: 55%"></div>
+					<div class="vr-skeleton" style="height: 0.8rem; width: 75%"></div>
+				</div>
 			</div>
-			<span v-if="persona" class="badge text-bg-primary">{{ tituloTipo }}</span>
 		</div>
 
-		<div v-if="cargando" class="d-flex justify-content-center py-5">
-			<Loading />
-		</div>
-
-		<!-- persona inexistente -->
-		<div v-else-if="noExiste" class="text-center py-5">
-			<h3>No encontramos esta agenda 🤔</h3>
-			<p class="text-muted">
-				La persona o el enlace no existen; puede que hayan sido eliminados.
-			</p>
-			<RouterLink :to="volver" class="btn btn-primary">
+		<EmptyState
+			v-else-if="noExiste"
+			icono="alert"
+			titulo="No encontramos esta agenda"
+			mensaje="La persona o el enlace no existen; puede que hayan sido eliminados."
+		>
+			<RouterLink :to="volver" class="btn btn-primary btn-sm">
 				Volver a {{ tituloTipo }}
 			</RouterLink>
-		</div>
+		</EmptyState>
 
 		<template v-else>
-			<!-- formulario nueva asignación -->
-			<form
-				v-if="puedeEditarAgenda"
-				class="card mt-4"
-				@submit.prevent="guardarAsignacion()"
-			>
-				<div class="card-header">Nueva asignación</div>
-				<div class="card-body">
-					<div class="row g-3">
-						<div class="col-12 col-md-4">
-							<label class="form-label" for="asignacion-fecha">Fecha</label>
-							<input
-								id="asignacion-fecha"
-								type="date"
-								class="form-control"
-								required
-								v-model="nueva.fecha"
-								v-calendario
-							/>
+			<section v-if="proxima" class="vr-next-card" aria-label="Próxima asignación">
+				<div class="vr-date-badge">
+					<span class="vr-date-day">{{ fechaBadge(proxima.fecha).dia }}</span>
+					<span class="vr-date-month">{{ fechaBadge(proxima.fecha).mes }}</span>
+				</div>
+				<div class="vr-next-body">
+					<p class="vr-eyebrow mb-1">Próxima asignación</p>
+					<h2 class="h5 mb-1">{{ proxima.congregacion }}</h2>
+					<p class="text-secondary small mb-0">
+						{{ fechaLarga(proxima.fecha) }}
+						<span v-if="proxima.comentario"> · {{ proxima.comentario }}</span>
+					</p>
+				</div>
+				<div v-if="puedeEditarAgenda" class="vr-next-actions">
+					<button
+						type="button"
+						class="btn btn-whatsapp btn-sm"
+						:title="`Avisar por WhatsApp a ${persona?.nombre}`"
+						@click="avisarWhatsApp(proxima)"
+					>
+						<Icon nombre="whatsapp" :tamano="15" class="me-1" />
+						Avisar por WhatsApp
+					</button>
+				</div>
+			</section>
+
+			<section class="vr-section" aria-labelledby="proximas-asignaciones">
+				<div class="vr-section-head">
+					<div>
+						<p class="vr-eyebrow mb-1">Programación</p>
+						<h2 id="proximas-asignaciones" class="vr-section-title">
+							Próximas
+							<span class="vr-count">{{ proximas.length }}</span>
+						</h2>
+					</div>
+				</div>
+
+				<div v-if="proximas.length === 0" class="vr-panel text-center py-4">
+					<p class="mb-1 fw-semibold">No hay asignaciones próximas.</p>
+					<p class="text-secondary small mb-0">
+						Cuando se agregue una, aparecerá aquí.
+					</p>
+				</div>
+
+				<ul v-else class="vr-timeline">
+					<li
+						v-for="asignacion in proximas"
+						:key="asignacion.id"
+						class="vr-timeline-item"
+					>
+						<div class="vr-date-badge">
+							<span class="vr-date-day">{{ fechaBadge(asignacion.fecha).dia }}</span>
+							<span class="vr-date-month">{{ fechaBadge(asignacion.fecha).mes }}</span>
 						</div>
-						<div class="col-12 col-md-8">
-							<label class="form-label" for="asignacion-congregacion">
-								Congregación
-							</label>
-							<input
-								id="asignacion-congregacion"
-								type="text"
-								class="form-control"
-								placeholder="Nombre de la congregación"
-								required
-								v-model="nueva.congregacion"
-							/>
+						<div class="vr-timeline-content">
+							<div>
+								<p class="vr-timeline-title">{{ asignacion.congregacion }}</p>
+								<p class="vr-timeline-meta">
+									{{ fechaLarga(asignacion.fecha) }}
+								</p>
+								<p v-if="asignacion.comentario" class="vr-timeline-text">
+									{{ asignacion.comentario }}
+								</p>
+							</div>
+							<div v-if="puedeEditarAgenda" class="vr-timeline-actions">
+								<button
+									type="button"
+									class="vr-icon-btn vr-whatsapp-btn"
+									:aria-label="`Avisar por WhatsApp sobre la asignación del ${asignacion.fecha}`"
+									title="Avisar por WhatsApp"
+									@click="avisarWhatsApp(asignacion)"
+								>
+									<Icon nombre="whatsapp" :tamano="15" />
+								</button>
+								<button
+									type="button"
+									class="vr-icon-btn"
+									:aria-label="`Editar asignación de ${asignacion.congregacion}`"
+									title="Editar"
+									@click="abrirEditar(asignacion)"
+								>
+									<Icon nombre="edit" :tamano="15" />
+								</button>
+								<button
+									type="button"
+									class="vr-icon-btn text-danger"
+									:aria-label="`Eliminar asignación de ${asignacion.congregacion}`"
+									title="Eliminar"
+									@click="eliminar(asignacion)"
+								>
+									<Icon nombre="trash" :tamano="15" />
+								</button>
+							</div>
 						</div>
-						<div class="col-12">
-							<label class="form-label" for="asignacion-comentario">
-								Comentario
-							</label>
-							<textarea
-								id="asignacion-comentario"
-								class="form-control"
-								rows="3"
-								placeholder="Observaciones, horario, detalles…"
-								v-model="nueva.comentario"
-							></textarea>
+					</li>
+				</ul>
+			</section>
+
+			<section class="vr-section" aria-labelledby="historial-asignaciones">
+				<div class="vr-section-head">
+					<div>
+						<p class="vr-eyebrow mb-1">Anteriores</p>
+						<h2 id="historial-asignaciones" class="vr-section-title">
+							Historial
+							<span class="vr-count">{{ pasadas.length }}</span>
+						</h2>
+					</div>
+					<button
+						v-if="pasadas.length > 0"
+						type="button"
+						class="btn btn-light btn-sm"
+						@click="mostrarHistorial = !mostrarHistorial"
+					>
+						{{ mostrarHistorial ? 'Ocultar historial' : 'Ver historial' }}
+						<Icon
+							nombre="chevron-down"
+							:tamano="15"
+							class="ms-1"
+							:style="{
+								transform: mostrarHistorial ? 'rotate(180deg)' : 'none',
+								transition: 'transform .18s ease',
+							}"
+						/>
+					</button>
+				</div>
+
+				<p v-if="pasadas.length === 0" class="text-secondary small">
+					Todavía no hay asignaciones anteriores.
+				</p>
+
+				<ul v-else-if="mostrarHistorial" class="vr-timeline">
+					<li
+						v-for="asignacion in pasadas"
+						:key="asignacion.id"
+						class="vr-timeline-item is-past"
+					>
+						<div class="vr-date-badge">
+							<span class="vr-date-day">{{ fechaBadge(asignacion.fecha).dia }}</span>
+							<span class="vr-date-month">{{ fechaBadge(asignacion.fecha).mes }}</span>
+						</div>
+						<div class="vr-timeline-content">
+							<div>
+								<p class="vr-timeline-title">{{ asignacion.congregacion }}</p>
+								<p class="vr-timeline-meta">
+									{{ fechaLarga(asignacion.fecha) }}
+									<span class="badge badge-neutral ms-1">Presentada</span>
+								</p>
+								<p v-if="asignacion.comentario" class="vr-timeline-text">
+									{{ asignacion.comentario }}
+								</p>
+							</div>
+							<div v-if="puedeEditarAgenda" class="vr-timeline-actions">
+								<button
+									type="button"
+									class="vr-icon-btn"
+									:aria-label="`Editar asignación de ${asignacion.congregacion}`"
+									title="Editar"
+									@click="abrirEditar(asignacion)"
+								>
+									<Icon nombre="edit" :tamano="15" />
+								</button>
+								<button
+									type="button"
+									class="vr-icon-btn text-danger"
+									:aria-label="`Eliminar asignación de ${asignacion.congregacion}`"
+									title="Eliminar"
+									@click="eliminar(asignacion)"
+								>
+									<Icon nombre="trash" :tamano="15" />
+								</button>
+							</div>
+						</div>
+					</li>
+				</ul>
+			</section>
+		</template>
+
+		<!-- modal nueva / editar asignación -->
+		<div
+			id="modal-asignacion"
+			class="modal fade vr-modal"
+			tabindex="-1"
+			aria-hidden="true"
+		>
+			<div class="modal-dialog modal-dialog-centered">
+				<form class="modal-content" @submit.prevent="guardar()">
+					<div class="modal-header">
+						<div>
+							<p class="vr-eyebrow mb-1">
+								{{ modo === 'editar' ? 'Editar' : 'Nueva' }}
+							</p>
+							<h2 class="modal-title fs-5">
+								{{ modo === 'editar' ? 'Editar asignación' : 'Nueva asignación' }}
+							</h2>
+						</div>
+						<button
+							type="button"
+							class="btn-close"
+							data-bs-dismiss="modal"
+							aria-label="Cerrar"
+						></button>
+					</div>
+					<div class="modal-body">
+						<div class="row g-3">
+							<div class="col-12 col-sm-5">
+								<label for="asignacion-fecha" class="form-label">Fecha</label>
+								<input
+									id="asignacion-fecha"
+									v-model="formulario.fecha"
+									type="date"
+									class="form-control"
+									required
+									v-calendario
+								/>
+							</div>
+							<div class="col-12 col-sm-7">
+								<label for="asignacion-congregacion" class="form-label">
+									Congregación
+								</label>
+								<input
+									id="asignacion-congregacion"
+									v-model="formulario.congregacion"
+									type="text"
+									class="form-control"
+									placeholder="Nombre de la congregación"
+									required
+								/>
+							</div>
+							<div class="col-12">
+								<label for="asignacion-comentario" class="form-label">
+									Comentario
+								</label>
+								<textarea
+									id="asignacion-comentario"
+									v-model="formulario.comentario"
+									class="form-control"
+									rows="3"
+									placeholder="Observaciones, horario, detalles…"
+								></textarea>
+							</div>
 						</div>
 					</div>
-					<div class="mt-3">
+					<div class="modal-footer">
+						<button
+							type="button"
+							class="btn btn-secondary"
+							data-bs-dismiss="modal"
+						>
+							Cancelar
+						</button>
 						<button
 							type="submit"
 							class="btn btn-primary"
 							:disabled="
-								guardando || nueva.fecha == '' || nueva.congregacion.trim() == ''
+								guardando ||
+								formulario.fecha === '' ||
+								formulario.congregacion.trim() === ''
 							"
 						>
 							<span
@@ -325,184 +576,74 @@ onMounted(() => {
 								class="spinner-border spinner-border-sm me-1"
 								aria-hidden="true"
 							></span>
-							{{ guardando ? 'Guardando…' : 'Guardar asignación' }}
+							{{ guardando ? 'Guardando…' : 'Guardar' }}
 						</button>
 					</div>
-				</div>
-			</form>
-
-			<!-- lista de asignaciones -->
-			<div class="mt-4">
-				<div v-if="asignaciones.length == 0" class="text-center text-muted py-4">
-					Todavía no hay asignaciones en esta agenda.
-				</div>
-
-				<div
-					v-for="asignacion in asignaciones"
-					:key="asignacion.id"
-					class="card mb-3"
-					:class="{ 'border-secondary-subtle': pasada(asignacion.fecha) }"
-				>
-				<!-- edición en línea -->
-					<div v-if="editandoId == asignacion.id" class="card-body">
-						<div class="row g-3">
-							<div class="col-12 col-md-4">
-								<label class="form-label" for="editar-fecha">Fecha</label>
-								<input
-									id="editar-fecha"
-									type="date"
-									class="form-control"
-									v-model="enEdicion.fecha"
-									v-calendario
-								/>
-							</div>
-							<div class="col-12 col-md-8">
-								<label class="form-label" for="editar-congregacion">
-									Congregación
-								</label>
-								<input
-									id="editar-congregacion"
-									type="text"
-									class="form-control"
-									v-model="enEdicion.congregacion"
-								/>
-							</div>
-							<div class="col-12">
-								<label class="form-label" for="editar-comentario">
-									Comentario
-								</label>
-								<textarea
-									id="editar-comentario"
-									class="form-control"
-									rows="2"
-									v-model="enEdicion.comentario"
-								></textarea>
-							</div>
-						</div>
-						<div class="d-flex gap-2 mt-3">
-							<button
-								type="button"
-								class="btn btn-primary btn-sm"
-								:disabled="enEdicion.fecha == '' || enEdicion.congregacion.trim() == ''"
-								@click="guardarEdicion(asignacion.id)"
-							>
-								Guardar
-							</button>
-							<button
-								type="button"
-								class="btn btn-secondary btn-sm"
-								@click="cancelarEdicion()"
-							>
-								Cancelar
-							</button>
-						</div>
-					</div>
-
-					<!-- vista de lectura -->
-					<div v-else class="card-body d-flex justify-content-between gap-3">
-						<div>
-							<h5
-								class="mb-1"
-								:class="{ 'fecha-pasada': pasada(asignacion.fecha) }"
-							>
-								{{ fechaLarga(asignacion.fecha) }}
-								<span class="fw-normal">— {{ asignacion.congregacion }}</span>
-							</h5>
-							<p
-								v-if="asignacion.comentario"
-								class="mb-0 text-muted"
-								:class="{ 'fecha-pasada': pasada(asignacion.fecha) }"
-								style="white-space: pre-wrap"
-							>
-								{{ asignacion.comentario }}
-							</p>
-							<span
-								v-if="pasada(asignacion.fecha)"
-								class="badge text-bg-light border mt-2 d-inline-block"
-							>
-								Presentada
-							</span>
-						</div>
-						<div v-if="puedeEditarAgenda" class="d-flex gap-2 align-items-start">
-							<button
-								type="button"
-								class="btn btn-sm btn-outline-secondary"
-								title="Editar"
-								@click="editarAsignacion(asignacion)"
-							>
-								<svg
-									xmlns="http://www.w3.org/2000/svg"
-									width="16"
-									height="16"
-									fill="currentColor"
-									class="bi bi-pencil-square"
-									viewBox="0 0 16 16"
-								>
-									<path
-										d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"
-									/>
-									<path
-										fill-rule="evenodd"
-										d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5v11z"
-									/>
-								</svg>
-							</button>
-							<button
-								type="button"
-								class="btn btn-sm btn-outline-danger"
-								title="Eliminar"
-								@click="eliminarAsignacion(asignacion)"
-							>
-								<svg
-									xmlns="http://www.w3.org/2000/svg"
-									width="16"
-									height="16"
-									fill="currentColor"
-									class="bi bi-trash"
-									viewBox="0 0 16 16"
-								>
-									<path
-										d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6Z"
-									/>
-									<path
-										d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1ZM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118ZM2.5 3h11V2h-11v1Z"
-									/>
-								</svg>
-							</button>
-						</div>
-					</div>
-				</div>
+				</form>
 			</div>
-
-			<p
-				v-if="asignaciones.length > 0"
-				class="text-muted small mt-3 d-flex align-items-center gap-1"
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					width="14"
-					height="14"
-					fill="currentColor"
-					class="bi bi-info-circle"
-					viewBox="0 0 16 16"
-				>
-					<path
-						d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"
-					/>
-					<path
-						d="m8.93 6.588-2.29.287-.082.38.43.083c.294.07.352.176.288.469l-.738 3.468c-.194.897.105 1.319.808 1.319.545 0 1.178-.252 1.465-.598l.088-.416c-.2.126-.414.18-.861.18-.345 0-.464-.119-.584-.315L8.93 6.588zM9 4.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"
-					/>
-				</svg>
-				Las asignaciones con fecha pasada aparecen subrayadas.
-			</p>
-		</template>
-	</section>
+		</div>
+	</div>
 </template>
 
 <style scoped>
-/* las fechas anteriores a hoy se muestran subrayadas */
-.fecha-pasada {
-	text-decoration:line-through;
-	text-underline-offset: 3px;
+.vr-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.5rem;
+	height: 1.5rem;
+	margin-left: 0.35rem;
+	padding-inline: 0.4rem;
+	border-radius: 999px;
+	background: var(--vr-surface-2);
+	color: var(--vr-muted);
+	font-size: 0.72rem;
+	font-weight: 650;
+	vertical-align: middle;
+}
+
+.vr-next-card {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	margin-top: 0.5rem;
+	padding: 1.1rem 1.25rem;
+	border: 1px solid var(--vr-accent);
+	border-radius: var(--vr-radius-lg);
+	background: var(--vr-accent-soft);
+}
+
+.vr-next-body {
+	flex: 1;
+	min-width: 0;
+}
+
+.vr-next-actions {
+	flex: 0 0 auto;
+}
+
+@media (max-width: 575.98px) {
+	.vr-next-card {
+		flex-wrap: wrap;
+	}
+}
+
+.btn-whatsapp {
+	background: #25d366;
+	border-color: #25d366;
+	color: #fff;
+}
+
+.btn-whatsapp:hover,
+.btn-whatsapp:focus {
+	background: #1eb855;
+	border-color: #1eb855;
+	color: #fff;
+}
+
+.vr-whatsapp-btn:hover,
+.vr-whatsapp-btn:focus {
+	border-color: #25d366;
+	color: #25d366;
 }
 </style>

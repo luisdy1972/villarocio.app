@@ -20,6 +20,8 @@ import {
 	perfilListo,
 	esAdmin,
 	esCoordinador,
+	esSecretario,
+	puedeCerrarInformes,
 	puedeEditarAgenda,
 	usuarioActivo,
 	cargarPerfil,
@@ -28,7 +30,36 @@ import {
 	cambiarRol,
 	activarUsuario,
 	enviarRestablecerPassword,
+	usuarioDePersona,
+	actualizarVinculo,
 } from './usuarios.js'
+import {
+	mesActual,
+	idInforme,
+	nombreMes,
+	ultimosMeses,
+	detalleInicial,
+	calcularTotales,
+	buscarInforme,
+	iniciarInforme,
+	guardarInforme,
+	cambiarEstadoInforme,
+	informesDelMes,
+	historialGrupo,
+	informesDeUsuario,
+} from './informes.js'
+import {
+	crearPendiente,
+	marcarHecho,
+	marcarPendiente,
+	eliminarPendiente,
+	pendientesDe,
+	todosPendientes,
+	asignacionesDeUsuario,
+	marcarAsignacion,
+	pendientesCantidad,
+	refrescarPendientes,
+} from './pendientes.js'
 
 const app = initializeApp(firebaseConfig)
 const auth = getAuth(app)
@@ -51,6 +82,9 @@ onAuthStateChanged(auth, async (userLogin) => {
 			user.value = userLogin
 		}
 		await cargarPerfil(userLogin)
+		// el punto de "algo por hacer" de la barra superior;
+		// corre en segundo plano para no demorar el inicio de sesión
+		refrescarPendientes()
 	} catch (err) {
 		console.error(err)
 	} finally {
@@ -138,6 +172,8 @@ export {
 	perfilListo,
 	esAdmin,
 	esCoordinador,
+	esSecretario,
+	puedeCerrarInformes,
 	puedeEditarAgenda,
 	usuarioActivo,
 	listarUsuarios,
@@ -145,6 +181,33 @@ export {
 	cambiarRol,
 	activarUsuario,
 	enviarRestablecerPassword,
+	usuarioDePersona,
+	actualizarVinculo,
+	// informes mensuales de grupos
+	mesActual,
+	idInforme,
+	nombreMes,
+	ultimosMeses,
+	detalleInicial,
+	calcularTotales,
+	buscarInforme,
+	iniciarInforme,
+	guardarInforme,
+	cambiarEstadoInforme,
+	informesDelMes,
+	historialGrupo,
+	informesDeUsuario,
+	// pendientes
+	crearPendiente,
+	marcarHecho,
+	marcarPendiente,
+	eliminarPendiente,
+	pendientesDe,
+	todosPendientes,
+	asignacionesDeUsuario,
+	marcarAsignacion,
+	pendientesCantidad,
+	refrescarPendientes,
 	// contenido
 	buscarDocumentos,
 	guardarActualizarDocumento,

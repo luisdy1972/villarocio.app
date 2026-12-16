@@ -1,17 +1,25 @@
 <script setup>
-import { NavBar, Footer, Confirmar, Notification } from '@components'
+import {
+	NavBar,
+	Footer,
+	Confirmar,
+	Notification,
+	SearchPalette,
+	ScrollTop,
+} from '@components'
 </script>
 
 <template>
-	<div>
-		<NavBar></NavBar>
+	<div class="vr-app">
+		<a class="vr-skip-link" href="#contenido">Saltar al contenido</a>
+		<NavBar />
+		<main id="contenido" class="vr-main">
+			<RouterView />
+		</main>
+		<Footer />
+		<ScrollTop />
+		<Notification />
+		<Confirmar />
+		<SearchPalette />
 	</div>
-	<div style="margin-top: 4rem">
-		<RouterView></RouterView>
-	</div>
-	<Footer></Footer>
-	<Notification></Notification>
-	<Confirmar></Confirmar>
 </template>
-
-<style scoped></style>

@@ -26,6 +26,21 @@ service cloud.firestore {
         && (miPerfil().rol == 'admin' || miPerfil().rol == 'corc');
     }
 
+    // secretario (SC): archiva y cierra los informes mensuales
+    function esSecretario() {
+      return sesionIniciada() && miPerfil().rol == 'secretario';
+    }
+
+    // quien cierra (archiva) o reabre un informe mensual
+    function puedeCerrarInforme() {
+      return usuarioActivo() && (esAdministrador() || esSecretario());
+    }
+
+    // el responsable del grupo quedó anotado en el propio informe
+    function esResponsableDeInforme(informe) {
+      return sesionIniciada() && request.auth.uid in informe.responsableUids;
+    }
+
     // el usuario que ganó el puesto de primer administrador
     function esPrimerAdministrador() {
       return sesionIniciada()
@@ -37,13 +52,15 @@ service cloud.firestore {
     // Contenido de la congregación (grupos, publicadores, ancianos, ministeriales):
     // se puede consultar sin iniciar sesión, pero solo escribe alguien con sesión
     // activa. Las colecciones nuevas de dos niveles funcionan automáticamente;
-    // `usuarios`, `config`, `asignaciones` y `conferenciantes` quedan fuera de
-    // esta regla y se manejan abajo.
+    // `usuarios`, `config`, `asignaciones`, `conferenciantes`, `informes` y
+    // `pendientes` quedan fuera de esta regla y se manejan abajo.
     match /{coleccion}/{documento} {
       allow read: if coleccion != 'usuarios' && coleccion != 'config'
-        && coleccion != 'asignaciones' && coleccion != 'conferenciantes';
+        && coleccion != 'asignaciones' && coleccion != 'conferenciantes'
+        && coleccion != 'informes' && coleccion != 'pendientes';
       allow write: if coleccion != 'usuarios' && coleccion != 'config'
         && coleccion != 'asignaciones' && coleccion != 'conferenciantes'
+        && coleccion != 'informes' && coleccion != 'pendientes'
         && usuarioActivo();
     }
 
@@ -51,13 +68,56 @@ service cloud.firestore {
     // solo administradores o coordinadores de conferencias (CORC) la editan
     match /asignaciones/{documento} {
       allow read: if true;
-      allow create, update, delete: if puedeEditarAgenda();
+      allow create, delete: if puedeEditarAgenda();
+      // el propio asignado solo puede marcar su conferencia como hecha
+      // (o quitarle la marca); el resto del documento queda intacto
+      allow update: if puedeEditarAgenda()
+        || (usuarioActivo()
+            && request.auth.uid == resource.data.uid
+            && request.resource.data.estado in ['pendiente', 'hecho']
+            && request.resource.data.tipo == resource.data.tipo
+            && request.resource.data.personaId == resource.data.personaId
+            && request.resource.data.fecha == resource.data.fecha
+            && request.resource.data.congregacion == resource.data.congregacion
+            && request.resource.data.comentario == resource.data.comentario);
     }
 
     // Conferenciantes de la agenda de la congregación: misma regla que arriba
     match /conferenciantes/{documento} {
       allow read: if true;
       allow create, update, delete: if puedeEditarAgenda();
+    }
+
+    // Informes mensuales por grupo: los llena el responsable del grupo,
+    // el secretario (SC) o un administrador; cerrar (archivar) el mes y
+    // reabrirlo es solo del secretario o el administrador
+    match /informes/{documento} {
+      allow read: if sesionIniciada();
+      allow create: if usuarioActivo()
+        && (puedeCerrarInforme()
+            || request.auth.uid in request.resource.data.responsableUids);
+      allow update: if usuarioActivo()
+        && (puedeCerrarInforme() || esResponsableDeInforme(resource.data))
+        && (
+          request.resource.data.estado == resource.data.estado
+          || (request.resource.data.estado in ['borrador', 'cerrado']
+              && puedeCerrarInforme())
+        );
+      allow delete: if esAdministrador();
+    }
+
+    // Tareas manuales: las asigna el administrador y las completa
+    // (o elimina) el usuario de destino
+    match /pendientes/{documento} {
+      allow read: if sesionIniciada()
+        && (request.auth.uid == resource.data.uidDestino || esAdministrador());
+      allow create: if usuarioActivo() && esAdministrador()
+        && request.resource.data.uidDestino is string
+        && request.resource.data.estado == 'pendiente';
+      allow update: if usuarioActivo()
+        && (request.auth.uid == resource.data.uidDestino || esAdministrador());
+      allow delete: if esAdministrador()
+        || (usuarioActivo() && request.auth.uid == resource.data.uidDestino);
     }
 
     // Perfiles: cada quien ve el suyo y los administradores ven todos
@@ -74,13 +134,19 @@ service cloud.firestore {
           || esAdministrador()
         );
 
-      // los administradores cambian rol y estado de los demás;
-      // nadie puede modificar su propio rol ni su propia activación
+      // los administradores cambian rol, estado y vínculos de los demás;
+      // nadie puede modificar su propio rol ni su propia activación.
+      // El vínculo con ancianos, ministeriales y grupos solo lo asigna un
+      // administrador, también cuando se lo asigna a su propia cuenta
       allow update: if (esAdministrador() && request.auth.uid != uid)
         || (sesionIniciada()
             && request.auth.uid == uid
             && request.resource.data.rol == resource.data.rol
-            && request.resource.data.activo == resource.data.activo);
+            && request.resource.data.activo == resource.data.activo
+            && (esAdministrador()
+                || (request.resource.data.personaId == resource.data.personaId
+                    && request.resource.data.personaTipo == resource.data.personaTipo
+                    && request.resource.data.grupos == resource.data.grupos)));
 
       allow delete: if false;
     }
