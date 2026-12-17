@@ -8,6 +8,7 @@ import ThemeToggle from './ThemeToggle.vue'
 import PageHeader from './PageHeader.vue'
 import EmptyState from './EmptyState.vue'
 import AgendaNav from './AgendaNav.vue'
+import CalendarioAgenda from './CalendarioAgenda.vue'
 import SearchPalette from './SearchPalette.vue'
 import ScrollTop from './ScrollTop.vue'
 
@@ -22,6 +23,7 @@ export {
 	PageHeader,
 	EmptyState,
 	AgendaNav,
+	CalendarioAgenda,
 	SearchPalette,
 	ScrollTop,
 }

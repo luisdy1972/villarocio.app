@@ -8,6 +8,6 @@ import PersonaLista from '@/components/PersonaLista.vue'
 		titulo="Ancianos"
 		singular="anciano"
 		icono="book"
-		descripcion="Consulta la agenda personal de cada anciano: congregaciones visitantes, fechas y comentarios."
+		descripcion="Consulta en el calendario las asignaciones de los ancianos o abre la agenda personal de cada uno."
 	/>
 </template>

@@ -843,6 +843,118 @@ a:hover {
 	color: var(--vr-accent);
 }
 
+/* barra superior compartida en vistas de agenda (pestañas + cambio de vista) */
+.vr-agenda-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem 1rem;
+	margin-bottom: 1.5rem;
+}
+
+.vr-agenda-bar .vr-tabs {
+	margin-bottom: 0;
+}
+
+.vr-view-switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	padding: 0.25rem;
+	border: 1px solid var(--vr-border);
+	border-radius: 10px;
+	background: var(--vr-surface);
+}
+
+.vr-view-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.36rem 0.7rem;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--vr-muted);
+	font-size: 0.82rem;
+	font-weight: 580;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.vr-view-btn:hover {
+	background: var(--vr-surface-2);
+	color: var(--vr-text);
+}
+
+.vr-view-btn.active {
+	background: var(--vr-accent-soft);
+	color: var(--vr-accent);
+}
+
+/* filas del modal de detalle de evento */
+.vr-detail-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.vr-detail-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.75rem;
+}
+
+.vr-detail-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	flex: 0 0 2rem;
+	border-radius: 8px;
+	background: var(--vr-surface-2);
+	color: var(--vr-muted);
+}
+
+.vr-detail-label {
+	display: block;
+	color: var(--vr-muted);
+	font-size: 0.73rem;
+	font-weight: 650;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.vr-detail-value {
+	display: block;
+	color: var(--vr-text);
+	font-size: 0.94rem;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.btn-whatsapp {
+	background: #25d366;
+	border-color: #25d366;
+	color: #fff;
+}
+
+.btn-whatsapp:hover,
+.btn-whatsapp:focus {
+	background: #1eb855;
+	border-color: #1eb855;
+	color: #fff;
+}
+
+.vr-whatsapp-btn:hover,
+.vr-whatsapp-btn:focus {
+	border-color: #25d366;
+	color: #25d366;
+}
+
 /* ------------------------- etiquetas y estados ------------------------- */
 
 .badge {

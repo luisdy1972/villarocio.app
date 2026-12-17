@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import {
 	collection,
 	doc,
@@ -11,7 +11,13 @@ import {
 } from 'firebase/firestore'
 import { Modal } from 'bootstrap'
 import { db, user, puedeEditarAgenda } from '@db'
-import { PageHeader, EmptyState, AgendaNav, Icon } from '@components'
+import {
+	PageHeader,
+	EmptyState,
+	AgendaNav,
+	CalendarioAgenda,
+	Icon,
+} from '@components'
 import { confirmar } from '@/assets/js/confirmacion.js'
 import { notificar } from '@/assets/js/avisos.js'
 import { abrirWhatsApp, mensajeConferencia } from '@/assets/js/whatsapp.js'
@@ -19,6 +25,7 @@ import {
 	fechaLarga,
 	hoyISO,
 	partesFecha,
+	pasada,
 	compararFechas,
 } from '@/assets/js/fechas.js'
 
@@ -26,7 +33,11 @@ const conferenciantes = ref([])
 const cargando = ref(true)
 const guardando = ref(false)
 const modo = ref('nuevo')
+const vista = ref('calendario')
 const mostrarHistorial = ref(false)
+const detalle = ref(null)
+const calendarioRef = ref(null)
+
 const formulario = ref({
 	id: null,
 	fecha: '',
@@ -52,6 +63,21 @@ const pasadas = computed(() =>
 )
 
 const proxima = computed(() => proximas.value[0])
+
+const eventosCalendario = computed(() =>
+	conferenciantes.value.map((conferenciante) => ({
+		id: conferenciante.id,
+		fecha: conferenciante.fecha,
+		titulo: conferenciante.nombre,
+		subtitulo: conferenciante.tema || conferenciante.congregacion || '',
+		etiqueta:
+			conferenciante.tipoDiscursante === 'ministerial'
+				? 'Siervo ministerial'
+				: 'Anciano',
+		tono: conferenciante.tipoDiscursante === 'ministerial' ? 'blue' : 'accent',
+		raw: conferenciante,
+	}))
+)
 
 function modal() {
 	return Modal.getOrCreateInstance(document.getElementById('modal-conferencia'))
@@ -90,11 +116,28 @@ async function cargar() {
 	}
 }
 
-function abrirNuevo() {
+function abrirDetalle(conferenciante) {
+	detalle.value = conferenciante
+}
+
+function cerrarDetalle() {
+	detalle.value = null
+}
+
+async function verProximaEnCalendario() {
+	if (!proxima.value) return
+	vista.value = 'calendario'
+	await nextTick()
+	calendarioRef.value?.irAFecha(proxima.value.fecha)
+	abrirDetalle(proxima.value)
+}
+
+function abrirNuevo(fechaPreseleccionada = '') {
+	cerrarDetalle()
 	modo.value = 'nuevo'
 	formulario.value = {
 		id: null,
-		fecha: '',
+		fecha: typeof fechaPreseleccionada === 'string' ? fechaPreseleccionada : '',
 		nombre: '',
 		congregacion: '',
 		tema: '',
@@ -107,6 +150,7 @@ function abrirNuevo() {
 }
 
 function abrirEditar(conferenciante) {
+	cerrarDetalle()
 	modo.value = 'editar'
 	formulario.value = {
 		id: conferenciante.id,
@@ -133,9 +177,10 @@ async function guardar() {
 		nombre,
 		congregacion: formulario.value.congregacion.trim(),
 		tema: formulario.value.tema.trim(),
-		cancion: formulario.value.cancion !== '' && formulario.value.cancion !== null
-			? Number(formulario.value.cancion)
-			: null,
+		cancion:
+			formulario.value.cancion !== '' && formulario.value.cancion !== null
+				? Number(formulario.value.cancion)
+				: null,
 		tipoDiscursante: formulario.value.tipoDiscursante || 'anciano',
 		telefono: formulario.value.telefono.trim(),
 		comentario: formulario.value.comentario.trim(),
@@ -156,6 +201,7 @@ async function guardar() {
 		}
 		modal().hide()
 		await cargar()
+		calendarioRef.value?.irAFecha(fecha)
 	} catch (error) {
 		console.error(error)
 		notificar(
@@ -169,6 +215,7 @@ async function guardar() {
 }
 
 async function eliminar(conferenciante) {
+	cerrarDetalle()
 	const confirmado = await confirmar({
 		titulo: 'Eliminar conferenciante',
 		mensaje: `¿Seguro que quieres eliminar a ${conferenciante.nombre} del ${fechaLarga(
@@ -199,7 +246,20 @@ function avisarWhatsApp(conferenciante) {
 	abrirWhatsApp(conferenciante.telefono, mensajeConferencia(conferenciante))
 }
 
-onMounted(cargar)
+function alPresionarTecla(evento) {
+	if (evento.key === 'Escape' && detalle.value) {
+		cerrarDetalle()
+	}
+}
+
+onMounted(() => {
+	cargar()
+	window.addEventListener('keydown', alPresionarTecla)
+})
+
+onUnmounted(() => {
+	window.removeEventListener('keydown', alPresionarTecla)
+})
 </script>
 
 <template>
@@ -207,7 +267,7 @@ onMounted(cargar)
 		<PageHeader
 			eyebrow="Agenda"
 			titulo="Agenda de la congregación"
-			descripcion="Discursantes que vienen de otras congregaciones. Consulta las próximas conferencias y el historial."
+			descripcion="Discursantes que vienen de otras congregaciones. Consulta las conferencias en el calendario y pulsa cualquier evento para ver sus detalles."
 		>
 			<button
 				v-if="puedeEditarAgenda"
@@ -220,7 +280,30 @@ onMounted(cargar)
 			</button>
 		</PageHeader>
 
-		<AgendaNav />
+		<div class="vr-agenda-bar">
+			<AgendaNav />
+
+			<div class="vr-view-switch" role="group" aria-label="Tipo de vista">
+				<button
+					type="button"
+					class="vr-view-btn"
+					:class="{ active: vista === 'calendario' }"
+					@click="vista = 'calendario'"
+				>
+					<Icon nombre="calendar" :tamano="14" />
+					Calendario
+				</button>
+				<button
+					type="button"
+					class="vr-view-btn"
+					:class="{ active: vista === 'lista' }"
+					@click="vista = 'lista'"
+				>
+					<Icon nombre="list" :tamano="14" />
+					Lista
+				</button>
+			</div>
+		</div>
 
 		<div v-if="cargando" class="vr-panel">
 			<div class="d-flex gap-3">
@@ -233,25 +316,12 @@ onMounted(cargar)
 			</div>
 		</div>
 
-		<EmptyState
-			v-else-if="conferenciantes.length === 0"
-			icono="calendar"
-			titulo="Todavía no hay conferenciantes programados"
-			mensaje="Cuando se programe el primero, aparecerá aquí con su fecha y comentario."
-		>
-			<button
-				v-if="puedeEditarAgenda"
-				type="button"
-				class="btn btn-primary btn-sm"
-				@click="abrirNuevo()"
-			>
-				<Icon nombre="plus" :tamano="15" class="me-1" />
-				Programar conferenciante
-			</button>
-		</EmptyState>
-
 		<template v-else>
-			<section v-if="proxima" class="vr-next-card" aria-label="Próxima conferencia">
+			<section
+				v-if="proxima"
+				class="vr-next-card mb-4"
+				aria-label="Próxima conferencia"
+			>
 				<div class="vr-date-badge">
 					<span class="vr-date-day">{{ fechaBadge(proxima.fecha).dia }}</span>
 					<span class="vr-date-month">{{ fechaBadge(proxima.fecha).mes }}</span>
@@ -259,11 +329,12 @@ onMounted(cargar)
 				<div class="vr-next-body">
 					<div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
 						<p class="vr-eyebrow mb-0">Próxima conferencia</p>
-						<span
-							v-if="proxima.tipoDiscursante"
-							class="badge badge-soft"
-						>
-							{{ proxima.tipoDiscursante === 'ministerial' ? 'Siervo ministerial' : 'Anciano' }}
+						<span v-if="proxima.tipoDiscursante" class="badge badge-soft">
+							{{
+								proxima.tipoDiscursante === 'ministerial'
+									? 'Siervo ministerial'
+									: 'Anciano'
+							}}
 						</span>
 						<span v-if="proxima.congregacion" class="badge badge-neutral">
 							{{ proxima.congregacion }}
@@ -281,8 +352,16 @@ onMounted(cargar)
 						<span v-if="proxima.comentario"> · {{ proxima.comentario }}</span>
 					</p>
 				</div>
-				<div v-if="puedeEditarAgenda" class="vr-next-actions">
+				<div class="vr-next-actions d-flex flex-wrap gap-2">
 					<button
+						type="button"
+						class="btn btn-light btn-sm"
+						@click="verProximaEnCalendario()"
+					>
+						Ver detalle
+					</button>
+					<button
+						v-if="puedeEditarAgenda"
 						type="button"
 						class="btn btn-whatsapp btn-sm"
 						:title="`Avisar por WhatsApp a ${proxima.nombre}`"
@@ -294,196 +373,389 @@ onMounted(cargar)
 				</div>
 			</section>
 
-			<section class="vr-section" aria-labelledby="proximas-agenda">
-				<div class="vr-section-head">
-					<div>
-						<p class="vr-eyebrow mb-1">Programación</p>
-						<h2 id="proximas-agenda" class="vr-section-title">
-							Próximas
-							<span class="vr-count">{{ proximas.length }}</span>
-						</h2>
-					</div>
-				</div>
+			<!-- Vista cuadrícula estilo Google Calendar -->
+			<CalendarioAgenda
+				v-if="vista === 'calendario'"
+				ref="calendarioRef"
+				:eventos="eventosCalendario"
+				:puede-crear="puedeEditarAgenda"
+				texto-crear="Programar conferenciante"
+				@seleccionar="(ev) => abrirDetalle(ev.raw)"
+				@crear="(fecha) => abrirNuevo(fecha)"
+			/>
 
-				<div v-if="proximas.length === 0" class="vr-panel text-center py-4">
-					<p class="mb-1 fw-semibold">No hay conferencias próximas.</p>
-					<p class="text-secondary small mb-0">
-						Puedes ver las anteriores en el historial.
-					</p>
-				</div>
-
-				<ul v-else class="vr-timeline">
-					<li
-						v-for="conferenciante in proximas"
-						:key="conferenciante.id"
-						class="vr-timeline-item"
-					>
-						<div class="vr-date-badge">
-							<span class="vr-date-day">{{ fechaBadge(conferenciante.fecha).dia }}</span>
-							<span class="vr-date-month">{{ fechaBadge(conferenciante.fecha).mes }}</span>
-						</div>
-						<div class="vr-timeline-content">
-							<div>
-								<div class="d-flex align-items-center gap-2 flex-wrap mb-1">
-									<p class="vr-timeline-title mb-0">{{ conferenciante.nombre }}</p>
-									<span
-										v-if="conferenciante.tipoDiscursante"
-										class="badge badge-soft"
-									>
-										{{ conferenciante.tipoDiscursante === 'ministerial' ? 'Siervo ministerial' : 'Anciano' }}
-									</span>
-									<span v-if="conferenciante.congregacion" class="badge badge-neutral">
-										{{ conferenciante.congregacion }}
-									</span>
-								</div>
-								<p v-if="conferenciante.tema" class="fw-medium text-primary mb-1">
-									"{{ conferenciante.tema }}"
-									<span v-if="conferenciante.cancion" class="text-secondary small">
-										· Canción {{ conferenciante.cancion }}
-									</span>
-								</p>
-								<p class="vr-timeline-meta">
-									{{ fechaLarga(conferenciante.fecha) }}
-								</p>
-								<p
-									v-if="conferenciante.comentario"
-									class="vr-timeline-text"
-								>
-									{{ conferenciante.comentario }}
-								</p>
-							</div>
-							<div v-if="puedeEditarAgenda" class="vr-timeline-actions">
-								<button
-									type="button"
-									class="vr-icon-btn vr-whatsapp-btn"
-									:aria-label="`Avisar por WhatsApp a ${conferenciante.nombre}`"
-									title="Avisar por WhatsApp"
-									@click="avisarWhatsApp(conferenciante)"
-								>
-									<Icon nombre="whatsapp" :tamano="15" />
-								</button>
-								<button
-									type="button"
-									class="vr-icon-btn"
-									:aria-label="`Editar a ${conferenciante.nombre}`"
-									title="Editar"
-									@click="abrirEditar(conferenciante)"
-								>
-									<Icon nombre="edit" :tamano="15" />
-								</button>
-								<button
-									type="button"
-									class="vr-icon-btn text-danger"
-									:aria-label="`Eliminar a ${conferenciante.nombre}`"
-									title="Eliminar"
-									@click="eliminar(conferenciante)"
-								>
-									<Icon nombre="trash" :tamano="15" />
-								</button>
-							</div>
-						</div>
-					</li>
-				</ul>
-			</section>
-
-			<section class="vr-section" aria-labelledby="historial-agenda">
-				<div class="vr-section-head">
-					<div>
-						<p class="vr-eyebrow mb-1">Anteriores</p>
-						<h2 id="historial-agenda" class="vr-section-title">
-							Historial
-							<span class="vr-count">{{ pasadas.length }}</span>
-						</h2>
-					</div>
+			<!-- Vista lista (respaldo cronológico + historial) -->
+			<template v-else>
+				<EmptyState
+					v-if="conferenciantes.length === 0"
+					icono="calendar"
+					titulo="Todavía no hay conferenciantes programados"
+					mensaje="Cuando se programe el primero, aparecerá aquí con su fecha y comentario."
+				>
 					<button
-						v-if="pasadas.length > 0"
+						v-if="puedeEditarAgenda"
 						type="button"
-						class="btn btn-light btn-sm"
-						@click="mostrarHistorial = !mostrarHistorial"
+						class="btn btn-primary btn-sm"
+						@click="abrirNuevo()"
 					>
-						{{ mostrarHistorial ? 'Ocultar historial' : 'Ver historial' }}
-						<Icon
-							nombre="chevron-down"
-							:tamano="15"
-							class="ms-1"
-							:style="{
-								transform: mostrarHistorial ? 'rotate(180deg)' : 'none',
-								transition: 'transform .18s ease',
-							}"
-						/>
+						<Icon nombre="plus" :tamano="15" class="me-1" />
+						Programar conferenciante
 					</button>
-				</div>
+				</EmptyState>
 
-				<p v-if="pasadas.length === 0" class="text-secondary small">
-					Todavía no hay conferencias anteriores.
-				</p>
-
-				<ul v-else-if="mostrarHistorial" class="vr-timeline">
-					<li
-						v-for="conferenciante in pasadas"
-						:key="conferenciante.id"
-						class="vr-timeline-item is-past"
-					>
-						<div class="vr-date-badge">
-							<span class="vr-date-day">{{ fechaBadge(conferenciante.fecha).dia }}</span>
-							<span class="vr-date-month">{{ fechaBadge(conferenciante.fecha).mes }}</span>
+				<template v-else>
+					<section class="vr-section mt-0" aria-labelledby="proximas-agenda">
+						<div class="vr-section-head">
+							<div>
+								<p class="vr-eyebrow mb-1">Programación</p>
+								<h2 id="proximas-agenda" class="vr-section-title">
+									Próximas
+									<span class="vr-count">{{ proximas.length }}</span>
+								</h2>
+							</div>
 						</div>
-						<div class="vr-timeline-content">
+
+						<div v-if="proximas.length === 0" class="vr-panel text-center py-4">
+							<p class="mb-1 fw-semibold">No hay conferencias próximas.</p>
+							<p class="text-secondary small mb-0">
+								Puedes ver las anteriores en el historial.
+							</p>
+						</div>
+
+						<ul v-else class="vr-timeline">
+							<li
+								v-for="conferenciante in proximas"
+								:key="conferenciante.id"
+								class="vr-timeline-item"
+							>
+								<div class="vr-date-badge">
+									<span class="vr-date-day">{{ fechaBadge(conferenciante.fecha).dia }}</span>
+									<span class="vr-date-month">{{ fechaBadge(conferenciante.fecha).mes }}</span>
+								</div>
+								<div class="vr-timeline-content">
+									<div>
+										<div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+											<p class="vr-timeline-title mb-0">{{ conferenciante.nombre }}</p>
+											<span
+												v-if="conferenciante.tipoDiscursante"
+												class="badge badge-soft"
+											>
+												{{
+													conferenciante.tipoDiscursante === 'ministerial'
+														? 'Siervo ministerial'
+														: 'Anciano'
+												}}
+											</span>
+											<span v-if="conferenciante.congregacion" class="badge badge-neutral">
+												{{ conferenciante.congregacion }}
+											</span>
+										</div>
+										<p v-if="conferenciante.tema" class="fw-medium text-primary mb-1">
+											"{{ conferenciante.tema }}"
+											<span v-if="conferenciante.cancion" class="text-secondary small">
+												· Canción {{ conferenciante.cancion }}
+											</span>
+										</p>
+										<p class="vr-timeline-meta">
+											{{ fechaLarga(conferenciante.fecha) }}
+										</p>
+										<p
+											v-if="conferenciante.comentario"
+											class="vr-timeline-text"
+										>
+											{{ conferenciante.comentario }}
+										</p>
+									</div>
+									<div v-if="puedeEditarAgenda" class="vr-timeline-actions">
+										<button
+											type="button"
+											class="vr-icon-btn vr-whatsapp-btn"
+											:aria-label="`Avisar por WhatsApp a ${conferenciante.nombre}`"
+											title="Avisar por WhatsApp"
+											@click="avisarWhatsApp(conferenciante)"
+										>
+											<Icon nombre="whatsapp" :tamano="15" />
+										</button>
+										<button
+											type="button"
+											class="vr-icon-btn"
+											:aria-label="`Editar a ${conferenciante.nombre}`"
+											title="Editar"
+											@click="abrirEditar(conferenciante)"
+										>
+											<Icon nombre="edit" :tamano="15" />
+										</button>
+										<button
+											type="button"
+											class="vr-icon-btn text-danger"
+											:aria-label="`Eliminar a ${conferenciante.nombre}`"
+											title="Eliminar"
+											@click="eliminar(conferenciante)"
+										>
+											<Icon nombre="trash" :tamano="15" />
+										</button>
+									</div>
+								</div>
+							</li>
+						</ul>
+					</section>
+
+					<section class="vr-section" aria-labelledby="historial-agenda">
+						<div class="vr-section-head">
+							<div>
+								<p class="vr-eyebrow mb-1">Anteriores</p>
+								<h2 id="historial-agenda" class="vr-section-title">
+									Historial
+									<span class="vr-count">{{ pasadas.length }}</span>
+								</h2>
+							</div>
+							<button
+								v-if="pasadas.length > 0"
+								type="button"
+								class="btn btn-light btn-sm"
+								@click="mostrarHistorial = !mostrarHistorial"
+							>
+								{{ mostrarHistorial ? 'Ocultar historial' : 'Ver historial' }}
+								<Icon
+									nombre="chevron-down"
+									:tamano="15"
+									class="ms-1"
+									:style="{
+										transform: mostrarHistorial ? 'rotate(180deg)' : 'none',
+										transition: 'transform .18s ease',
+									}"
+								/>
+							</button>
+						</div>
+
+						<p v-if="pasadas.length === 0" class="text-secondary small">
+							Todavía no hay conferencias anteriores.
+						</p>
+
+						<ul v-else-if="mostrarHistorial" class="vr-timeline">
+							<li
+								v-for="conferenciante in pasadas"
+								:key="conferenciante.id"
+								class="vr-timeline-item is-past"
+							>
+								<div class="vr-date-badge">
+									<span class="vr-date-day">{{ fechaBadge(conferenciante.fecha).dia }}</span>
+									<span class="vr-date-month">{{ fechaBadge(conferenciante.fecha).mes }}</span>
+								</div>
+								<div class="vr-timeline-content">
+									<div>
+										<div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+											<p class="vr-timeline-title mb-0">{{ conferenciante.nombre }}</p>
+											<span
+												v-if="conferenciante.tipoDiscursante"
+												class="badge badge-soft"
+											>
+												{{
+													conferenciante.tipoDiscursante === 'ministerial'
+														? 'Siervo ministerial'
+														: 'Anciano'
+												}}
+											</span>
+											<span v-if="conferenciante.congregacion" class="badge badge-neutral">
+												{{ conferenciante.congregacion }}
+											</span>
+										</div>
+										<p v-if="conferenciante.tema" class="fw-medium text-primary mb-1">
+											"{{ conferenciante.tema }}"
+											<span v-if="conferenciante.cancion" class="text-secondary small">
+												· Canción {{ conferenciante.cancion }}
+											</span>
+										</p>
+										<p class="vr-timeline-meta">
+											{{ fechaLarga(conferenciante.fecha) }}
+											<span class="badge badge-neutral ms-1">Fecha pasada</span>
+										</p>
+										<p
+											v-if="conferenciante.comentario"
+											class="vr-timeline-text"
+										>
+											{{ conferenciante.comentario }}
+										</p>
+									</div>
+									<div v-if="puedeEditarAgenda" class="vr-timeline-actions">
+										<button
+											type="button"
+											class="vr-icon-btn"
+											:aria-label="`Editar a ${conferenciante.nombre}`"
+											title="Editar"
+											@click="abrirEditar(conferenciante)"
+										>
+											<Icon nombre="edit" :tamano="15" />
+										</button>
+										<button
+											type="button"
+											class="vr-icon-btn text-danger"
+											:aria-label="`Eliminar a ${conferenciante.nombre}`"
+											title="Eliminar"
+											@click="eliminar(conferenciante)"
+										>
+											<Icon nombre="trash" :tamano="15" />
+										</button>
+									</div>
+								</div>
+							</li>
+						</ul>
+					</section>
+				</template>
+			</template>
+		</template>
+
+		<!-- Modal detalle de evento al pulsar en el calendario -->
+		<div v-if="detalle">
+			<div class="modal-backdrop fade show" @click="cerrarDetalle()"></div>
+			<div
+				class="modal fade show d-block"
+				tabindex="-1"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="detalle-conferencia-titulo"
+				@click.self="cerrarDetalle()"
+			>
+				<div class="modal-dialog modal-dialog-centered">
+					<div class="modal-content">
+						<div class="modal-header">
 							<div>
 								<div class="d-flex align-items-center gap-2 flex-wrap mb-1">
-									<p class="vr-timeline-title mb-0">{{ conferenciante.nombre }}</p>
+									<p class="vr-eyebrow mb-0">Conferencia</p>
 									<span
-										v-if="conferenciante.tipoDiscursante"
+										v-if="detalle.tipoDiscursante"
 										class="badge badge-soft"
 									>
-										{{ conferenciante.tipoDiscursante === 'ministerial' ? 'Siervo ministerial' : 'Anciano' }}
+										{{
+											detalle.tipoDiscursante === 'ministerial'
+												? 'Siervo ministerial'
+												: 'Anciano'
+										}}
 									</span>
-									<span v-if="conferenciante.congregacion" class="badge badge-neutral">
-										{{ conferenciante.congregacion }}
+									<span v-if="pasada(detalle.fecha)" class="badge badge-neutral">
+										Fecha pasada
 									</span>
 								</div>
-								<p v-if="conferenciante.tema" class="fw-medium text-primary mb-1">
-									"{{ conferenciante.tema }}"
-									<span v-if="conferenciante.cancion" class="text-secondary small">
-										· Canción {{ conferenciante.cancion }}
-									</span>
-								</p>
-								<p class="vr-timeline-meta">
-									{{ fechaLarga(conferenciante.fecha) }}
-									<span class="badge badge-neutral ms-1">Fecha pasada</span>
-								</p>
-								<p
-									v-if="conferenciante.comentario"
-									class="vr-timeline-text"
-								>
-									{{ conferenciante.comentario }}
-								</p>
+								<h2 id="detalle-conferencia-titulo" class="modal-title fs-5">
+									{{ detalle.nombre }}
+								</h2>
 							</div>
-							<div v-if="puedeEditarAgenda" class="vr-timeline-actions">
-								<button
-									type="button"
-									class="vr-icon-btn"
-									:aria-label="`Editar a ${conferenciante.nombre}`"
-									title="Editar"
-									@click="abrirEditar(conferenciante)"
-								>
-									<Icon nombre="edit" :tamano="15" />
-								</button>
-								<button
-									type="button"
-									class="vr-icon-btn text-danger"
-									:aria-label="`Eliminar a ${conferenciante.nombre}`"
-									title="Eliminar"
-									@click="eliminar(conferenciante)"
-								>
-									<Icon nombre="trash" :tamano="15" />
-								</button>
-							</div>
+							<button
+								type="button"
+								class="btn-close"
+								aria-label="Cerrar"
+								@click="cerrarDetalle()"
+							></button>
 						</div>
-					</li>
-				</ul>
-			</section>
-		</template>
+
+						<div class="modal-body">
+							<ul class="vr-detail-list">
+								<li class="vr-detail-row">
+									<span class="vr-detail-icon">
+										<Icon nombre="calendar" :tamano="16" />
+									</span>
+									<div>
+										<span class="vr-detail-label">Fecha</span>
+										<span class="vr-detail-value">{{ fechaLarga(detalle.fecha) }}</span>
+									</div>
+								</li>
+
+								<li v-if="detalle.congregacion" class="vr-detail-row">
+									<span class="vr-detail-icon">
+										<Icon nombre="building" :tamano="16" />
+									</span>
+									<div>
+										<span class="vr-detail-label">Congregación</span>
+										<span class="vr-detail-value">{{ detalle.congregacion }}</span>
+									</div>
+								</li>
+
+								<li v-if="detalle.tema" class="vr-detail-row">
+									<span class="vr-detail-icon">
+										<Icon nombre="book" :tamano="16" />
+									</span>
+									<div>
+										<span class="vr-detail-label">Tema del discurso</span>
+										<span class="vr-detail-value fw-medium text-primary">
+											"{{ detalle.tema }}"
+										</span>
+									</div>
+								</li>
+
+								<li v-if="detalle.cancion" class="vr-detail-row">
+									<span class="vr-detail-icon">
+										<Icon nombre="music" :tamano="16" />
+									</span>
+									<div>
+										<span class="vr-detail-label">Canción</span>
+										<span class="vr-detail-value">Canción {{ detalle.cancion }}</span>
+									</div>
+								</li>
+
+								<li v-if="detalle.telefono" class="vr-detail-row">
+									<span class="vr-detail-icon">
+										<Icon nombre="phone" :tamano="16" />
+									</span>
+									<div>
+										<span class="vr-detail-label">Teléfono</span>
+										<span class="vr-detail-value">{{ detalle.telefono }}</span>
+									</div>
+								</li>
+
+								<li v-if="detalle.comentario" class="vr-detail-row">
+									<span class="vr-detail-icon">
+										<Icon nombre="note" :tamano="16" />
+									</span>
+									<div>
+										<span class="vr-detail-label">Comentario</span>
+										<span class="vr-detail-value">{{ detalle.comentario }}</span>
+									</div>
+								</li>
+							</ul>
+						</div>
+
+						<div class="modal-footer flex-wrap gap-2">
+							<div
+								v-if="puedeEditarAgenda"
+								class="d-flex flex-wrap gap-2 me-auto"
+							>
+								<button
+									type="button"
+									class="btn btn-whatsapp btn-sm"
+									@click="avisarWhatsApp(detalle)"
+								>
+									<Icon nombre="whatsapp" :tamano="14" class="me-1" />
+									WhatsApp
+								</button>
+								<button
+									type="button"
+									class="btn btn-light btn-sm"
+									@click="abrirEditar(detalle)"
+								>
+									<Icon nombre="edit" :tamano="14" class="me-1" />
+									Editar
+								</button>
+								<button
+									type="button"
+									class="btn btn-outline-danger btn-sm"
+									@click="eliminar(detalle)"
+								>
+									<Icon nombre="trash" :tamano="14" class="me-1" />
+									Eliminar
+								</button>
+							</div>
+							<button
+								type="button"
+								class="btn btn-secondary btn-sm"
+								@click="cerrarDetalle()"
+							>
+								Cerrar
+							</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
 
 		<!-- modal programar / editar -->
 		<div
@@ -668,7 +940,7 @@ onMounted(cargar)
 	display: flex;
 	align-items: center;
 	gap: 1rem;
-	margin-top: 0.5rem;
+	margin-top: 0.25rem;
 	padding: 1.1rem 1.25rem;
 	border: 1px solid var(--vr-accent);
 	border-radius: var(--vr-radius-lg);
@@ -682,25 +954,6 @@ onMounted(cargar)
 
 .vr-next-actions {
 	flex: 0 0 auto;
-}
-
-.btn-whatsapp {
-	background: #25d366;
-	border-color: #25d366;
-	color: #fff;
-}
-
-.btn-whatsapp:hover,
-.btn-whatsapp:focus {
-	background: #1eb855;
-	border-color: #1eb855;
-	color: #fff;
-}
-
-.vr-whatsapp-btn:hover,
-.vr-whatsapp-btn:focus {
-	border-color: #25d366;
-	color: #25d366;
 }
 
 @media (max-width: 575.98px) {

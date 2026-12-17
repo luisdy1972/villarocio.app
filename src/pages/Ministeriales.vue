@@ -8,6 +8,6 @@ import PersonaLista from '@/components/PersonaLista.vue'
 		titulo="Ministeriales"
 		singular="ministerial"
 		icono="user"
-		descripcion="Consulta la agenda personal de cada ministerial: congregaciones visitantes, fechas y comentarios."
+		descripcion="Consulta en el calendario las asignaciones de los ministeriales o abre la agenda personal de cada uno."
 	/>
 </template>
