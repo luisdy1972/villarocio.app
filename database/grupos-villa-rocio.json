@@ -1,0 +1,1320 @@
+{
+	"grupos": [
+		{
+			"numero": 1,
+			"responsable": "Keili Monterrosa",
+			"responsableUid": null
+		},
+		{
+			"numero": 2,
+			"responsable": "Jairo Villalba Cálao",
+			"responsableUid": null
+		},
+		{
+			"numero": 3,
+			"responsable": "Wilmer Antonio Burgos Romero",
+			"responsableUid": null
+		},
+		{
+			"numero": 4,
+			"responsable": "José Encarnación Novoa Lara",
+			"responsableUid": null
+		},
+		{
+			"numero": 5,
+			"responsable": "Gregori Padilla",
+			"responsableUid": null
+		},
+		{
+			"numero": 6,
+			"responsable": "Donaldo Vertel",
+			"responsableUid": null
+		},
+		{
+			"numero": 7,
+			"responsable": "Juan Guillermo Alvarez Rivero",
+			"responsableUid": null
+		},
+		{
+			"numero": 8,
+			"responsable": "Rodrigo Villalba",
+			"responsableUid": null
+		},
+		{
+			"numero": 9,
+			"responsable": "Melquiades Garces",
+			"responsableUid": null
+		}
+	],
+	"publicadores": [
+		{
+			"nombre": "Alba Mercedes López Cuadrado",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Andres Diaz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Cristina Rosa de la Ossa Verona",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Deisy del Carmen Doria Sierra",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Genis Alejandra Ospino Jaraba",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Holman Schmalbach López",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Isabel María Barón Padilla",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Keili Monterrosa",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "María de las Mercedes Tirado Causil",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Miguel Arcángel Geney Suarez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Nelcy Matilde Narváez Hernández",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Nubia del Carmen Hoyos Barón",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Sobeida Judith Jaraba Reyes",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Tevein Julia Bárcenas de la Ossa",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Vanessa Paola Castro Casarrubia",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "William Negrete",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Yamileth Negrete",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 1
+		},
+		{
+			"nombre": "Bertilda del Rosario Martínez Galindo",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Delfina Amada Doria Acosta",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Derlis Amelia Botonero Rivero",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Elaine del Carmen Miranda Cordero",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Erlis del Carmen Rivero Villar",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Estebana del Carmen Lozano Martínez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Gilberto Vega",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Gloria Jacinta Pérez Salgado",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Jairo Villalba Cálao",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Juan Guillermo Acosta Muñoz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Katherine Sofia Ozuna Miranda",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Liliana Patricia Pacheco Espinosa",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "María Isabel Julio Valencia",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Melanio Macea",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Samuel Vega",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Yola Meza Rodríguez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 2
+		},
+		{
+			"nombre": "Andrés González Jimenez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Dairo Manuel Galaraga Sánchez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Epifanía Isabel Macea Molina",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Georgina del Carmen Montalvo Ochoa",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Javiera de la Consolación Martínez Oliveros",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Kaytlin Yulieth Vélez Jiménez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Keila Jiménez Doria",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Laura Carolina Muñoz López",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Ledis Emperatriz Páez Castro",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Lesandra Patricia Burgos López",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Ludís Elena López Macea",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Ludís Marbel Torres Pastrana",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Nicolasa de Jesús Arroyo Sánchez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Sergio David Muñoz López",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Wilmer Antonio Burgos Romero",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 3
+		},
+		{
+			"nombre": "Alicia Espinosa",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Elida del Carmen Vidal Mas",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Eloísa Isabel Álvarez Peña",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Elvia Isabel Cueto German",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Eunice Tarcila Buelvas Hernández",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Francisco Saenz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Isabella Novoa Ruiz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Jabes Hoyos Ávila",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Johana Luz Ruiz Vidal",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "José Encarnación Novoa Lara",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Julia María Sáenz Cárdenas",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Lucinda Nery Lara Cruz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Luis Eduardo Oliveros",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Luis Eduardo Pertuz Diaz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Rosiris González Hoyos",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Sixta Sáenz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 4
+		},
+		{
+			"nombre": "Debora Contreras de Puerta",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Devís Alexander Morales Ramos",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Diana Esther Oyola Espitia",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Eliecer María Hoyos Caballero",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Gregori Padilla",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Ingrid Johana Espitia Payares",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Luz Alba Pérez Buelvas",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Manuela Payares",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "María Márquez Hoyos",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Nora Elena Márquez Hoyos",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Oscar Javier Mendoza Racero",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Pabla Judes Cordero Solano",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Sandra Hernández",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "William Benjamín Brunal Cordero",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Yajaly Mercedes Meza Rodríguez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 5
+		},
+		{
+			"nombre": "Aideeth Mireya Luna Bohórquez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Breiner Guerra",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Carmen Elena Jiménez Aguirre",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Cristian Manuel González Jiménez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Donaldo Vertel",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Freddy Eulices Sánchez Sánchez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Gregoria Padilla Alzolay",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Isolina Bohorquez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Liseth Vertel Padilla",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Luci Luna",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Nury Raquel Almanza Fernández",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Ruby Loaiza",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Solís del Socorro Sánchez Montes",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Teresita de Jesús Bravo Ceballos",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Yuliana Andrea Vásquez Manco",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 6
+		},
+		{
+			"nombre": "Amparo Padilla Calderín",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Dayana Ayala Bravo",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Diana Patricia Bravo Ceballos",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Eli Johana Hernández Pérez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Elvira Rosa Polo Mercado",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Enilda Edith Doria Cleto",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Francisca Perez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Jader Luis Pertuz Fernández",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "José Luis Ayala Villalba",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Juan Guillermo Alvarez Rivero",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Justiniano Perez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Lenis del Socorro Gómez López",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Luz Ena Osorio Arroyo",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Nidia Josefa Hernández Fuentes",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Norma Arrieta Tapia",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 7
+		},
+		{
+			"nombre": "Andrea Zarate Bravo",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Camila Valentina Moreno Serrudo",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Elsy Nini Sena Almanza",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Ingrid Vanessa Pérez Sánchez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Josefa Patricia Pacheco de la Vega",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Lena Levis Yánez Moreno",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Liz Picalua",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Mabel Amparo Burgos Díaz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Mercedes Cuadrado Martínez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Milena Patricia Lugo Cuadrado",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Olivia Esther Pérez Oquendo",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Rodrigo Villalba",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Samuel David Villalba Yánez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Sara Villalba",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Sergio Andrés González Jiménez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 8
+		},
+		{
+			"nombre": "Andrés Javier Polo Barón",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Breiner González Hernández",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Daniela Luna Sena",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Domingo German Verona de la Rosa",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Eusebio José Diaz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Ever David Castillo",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Jimena Diaz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Joshuet David Diaz Ruiz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Juan Carlos Miranda Cordero",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Katherine Alexandra Ruiz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Ligia Gómez Tapias",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Lucy Altamiranda",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "María Narvaez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Melquiades Garces",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Nubia Rosa Álvarez",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Santiago Elías Diaz Ruiz",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		},
+		{
+			"nombre": "Vilma Isabel Mieles Arias",
+			"bautizado": false,
+			"anciano": false,
+			"ministerial": false,
+			"auxiliar": false,
+			"regular": false,
+			"grupo": 9
+		}
+	]
+}
