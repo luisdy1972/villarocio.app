@@ -117,29 +117,34 @@ async function subirColeccion(db, nombre, items) {
 
 async function main() {
 	cargarEnv()
+	const sinAuth = process.argv.includes('--sin-auth')
 	const datos = JSON.parse(fs.readFileSync(ARCHIVO_JSON, 'utf8'))
 	console.log(
 		`Archivo cargado: ${datos.grupos.length} grupos y ${datos.publicadores.length} publicadores.`
 	)
 
-	const email =
-		process.env.FIREBASE_EMAIL ||
-		(await preguntar('Correo de tu cuenta activa en la app: '))
-	const password =
-		process.env.FIREBASE_PASSWORD || (await preguntarOculto('Contraseña: '))
-
-	if (!email || !password) {
-		console.error('Se requiere correo y contraseña para escribir en Firestore.')
-		process.exit(1)
-	}
-
 	const app = initializeApp(firebaseConfig)
-	const auth = getAuth(app)
 	const db = getFirestore(app)
 
-	console.log('Iniciando sesión en Firebase...')
-	await signInWithEmailAndPassword(auth, email, password)
-	console.log('Sesión iniciada correctamente.')
+	if (!sinAuth) {
+		const email =
+			process.env.FIREBASE_EMAIL ||
+			(await preguntar('Correo de tu cuenta activa en la app: '))
+		const password =
+			process.env.FIREBASE_PASSWORD || (await preguntarOculto('Contraseña: '))
+
+		if (!email || !password) {
+			console.error('Se requiere correo y contraseña para escribir en Firestore.')
+			process.exit(1)
+		}
+
+		const auth = getAuth(app)
+		console.log('Iniciando sesión en Firebase...')
+		await signInWithEmailAndPassword(auth, email, password)
+		console.log('Sesión iniciada correctamente.')
+	} else {
+		console.log('Ejecutando sin inicio de sesión (--sin-auth)...')
+	}
 
 	console.log('Respaldando colecciones anteriores (grupos y publicadores)...')
 	const [docsGrupos, docsPublicadores] = await Promise.all([
