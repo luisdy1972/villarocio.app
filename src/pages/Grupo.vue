@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import {
 	user,
@@ -37,12 +37,19 @@ const publicadores = ref([])
 const informe = ref(null)
 const detalleLocal = ref([])
 const grupo = ref(null)
+const gruposDisponibles = ref([])
 const usuarios = ref([])
 const cargando = ref(true)
 const guardandoInforme = ref(false)
 const procesando = ref(false)
+const transfiriendo = ref(false)
 const hayCambios = ref(false)
 const nombresEditables = ref(false)
+
+// menú desplegable (...) flotante para no cortarse dentro de la tabla con scroll
+const menuAbierto = ref(null) // { fila, tipo, top, left }
+// modal de transferencia a otro grupo
+const transferencia = ref(null) // { publicadorId, nombre, grupoDestino }
 
 const meses = ultimosMeses(18)
 const mes = ref(
@@ -130,6 +137,10 @@ const usuariosActivos = computed(() =>
 	usuarios.value.filter((cuenta) => cuenta.activo)
 )
 
+const otrosGrupos = computed(() =>
+	gruposDisponibles.value.filter((item) => Number(item.numero) !== numeroGrupo)
+)
+
 function suma(filas, campo) {
 	return filas.reduce((total, fila) => total + Number(fila[campo] || 0), 0)
 }
@@ -192,9 +203,14 @@ async function cargarInforme() {
 
 async function cargarGrupo() {
 	try {
-		const docs = await buscarDocumentos('grupos')
+		const docs = (await buscarDocumentos('grupos')) || []
+		gruposDisponibles.value = docs.sort(
+			(a, b) => Number(a.numero) - Number(b.numero)
+		)
 		grupo.value =
-			(docs || []).find((item) => Number(item.numero) === numeroGrupo) || null
+			gruposDisponibles.value.find(
+				(item) => Number(item.numero) === numeroGrupo
+			) || null
 	} catch (err) {
 		console.error(err)
 	}
@@ -357,7 +373,32 @@ async function guardarNombre(fila) {
 	}
 }
 
+function alternarMenu(fila, tipoSeccion, evento) {
+	if (menuAbierto.value?.fila?.publicadorId === fila.publicadorId) {
+		menuAbierto.value = null
+		return
+	}
+	const rect = evento.currentTarget.getBoundingClientRect()
+	const anchoMenu = 224
+	const altoEstimado = 235
+	const espacioAbajo = window.innerHeight - rect.bottom
+	const top =
+		espacioAbajo < altoEstimado && rect.top > altoEstimado
+			? Math.max(8, rect.top - altoEstimado)
+			: rect.bottom + 6
+	const left = Math.max(
+		8,
+		Math.min(rect.right - anchoMenu, window.innerWidth - anchoMenu - 8)
+	)
+	menuAbierto.value = { fila, tipo: tipoSeccion, top, left }
+}
+
+function cerrarMenu() {
+	menuAbierto.value = null
+}
+
 async function cambiarTipo(publicadorId, tipo) {
+	cerrarMenu()
 	try {
 		await actualizarDocumento('publicadores', publicadorId, {
 			auxiliar: tipo === 'auxiliar',
@@ -365,13 +406,67 @@ async function cambiarTipo(publicadorId, tipo) {
 		})
 		await recargarFichas()
 		marcarCambio()
+		const etiqueta =
+			tipo === 'regular'
+				? 'Precursor regular'
+				: tipo === 'auxiliar'
+					? 'Precursor auxiliar'
+					: 'Publicador'
+		notificar('Tipo actualizado ✔', `Ahora figura como ${etiqueta}.`)
 	} catch (err) {
 		console.error(err)
 		notificar('No se pudo mover 🚫', 'Inténtalo de nuevo.', true)
 	}
 }
 
+function abrirTransferir(fila) {
+	cerrarMenu()
+	transferencia.value = {
+		publicadorId: fila.publicadorId,
+		nombre: fila.nombre,
+		grupoDestino: otrosGrupos.value[0]
+			? String(otrosGrupos.value[0].numero)
+			: '',
+	}
+}
+
+function cerrarTransferir() {
+	if (transfiriendo.value) return
+	transferencia.value = null
+}
+
+async function confirmarTransferencia() {
+	if (!transferencia.value || transfiriendo.value) return
+	const destino = Number(transferencia.value.grupoDestino)
+	if (!destino || destino === numeroGrupo) return
+
+	const { publicadorId, nombre } = transferencia.value
+	transfiriendo.value = true
+	try {
+		await actualizarDocumento('publicadores', publicadorId, {
+			grupo: destino,
+		})
+		transferencia.value = null
+		await recargarFichas()
+		marcarCambio()
+		notificar(
+			'Publicador transferido ✔',
+			`${nombre} ahora pertenece al grupo ${destino}.`
+		)
+	} catch (err) {
+		console.error(err)
+		notificar(
+			'No se pudo transferir 🚫',
+			'Ocurrió un error, inténtalo de nuevo.',
+			true
+		)
+	} finally {
+		transfiriendo.value = false
+	}
+}
+
 async function borrarPublicador(publicadorId) {
+	cerrarMenu()
 	const pub = publicadores.value.find((item) => item.id === publicadorId)
 	const confirmado = await confirmar({
 		titulo: 'Eliminar publicador',
@@ -437,13 +532,42 @@ watch(user, async (valor) => {
 	if (valor?.uid && !informe.value) await cargarInforme()
 })
 
+function alClickDocumento(evento) {
+	if (!menuAbierto.value) return
+	if (
+		evento.target.closest('.vr-row-menu') ||
+		evento.target.closest('.vr-row-menu-btn')
+	) {
+		return
+	}
+	cerrarMenu()
+}
+
+function alPresionarTecla(evento) {
+	if (evento.key === 'Escape') {
+		if (menuAbierto.value) cerrarMenu()
+		else if (transferencia.value) cerrarTransferir()
+	}
+}
+
 onMounted(async () => {
+	document.addEventListener('click', alClickDocumento)
+	window.addEventListener('keydown', alPresionarTecla)
+	window.addEventListener('scroll', cerrarMenu, true)
+	window.addEventListener('resize', cerrarMenu)
 	try {
 		await Promise.all([cargarGrupo(), cargarPublicadores(), cargarCuentas()])
 		await cargarInforme()
 	} finally {
 		cargando.value = false
 	}
+})
+
+onUnmounted(() => {
+	document.removeEventListener('click', alClickDocumento)
+	window.removeEventListener('keydown', alPresionarTecla)
+	window.removeEventListener('scroll', cerrarMenu, true)
+	window.removeEventListener('resize', cerrarMenu)
 })
 </script>
 
@@ -655,7 +779,7 @@ onMounted(async () => {
 								Estudios
 							</th>
 							<th v-if="user?.uid" scope="col" class="text-center">Nota</th>
-							<th v-if="user?.uid" scope="col" class="text-center">Mover</th>
+							<th v-if="user?.uid" scope="col" class="text-center">Acciones</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -709,45 +833,28 @@ onMounted(async () => {
 									@input="marcarCambio()"
 								/>
 							</td>
-							<td v-if="user?.uid">
-								<div class="d-flex gap-1 justify-content-center">
-									<button
-										v-if="seccion.tipo !== 'publicador'"
-										class="btn btn-secondary p-1"
-										type="button"
-										:disabled="!puedeLlenar"
-										@click="cambiarTipo(fila.publicadorId, 'publicador')"
-									>
-										P
-									</button>
-									<button
-										v-if="seccion.tipo !== 'auxiliar'"
-										class="btn btn-secondary p-1"
-										type="button"
-										:disabled="!puedeLlenar"
-										@click="cambiarTipo(fila.publicadorId, 'auxiliar')"
-									>
-										A
-									</button>
-									<button
-										v-if="seccion.tipo !== 'regular'"
-										class="btn btn-primary p-1"
-										type="button"
-										:disabled="!puedeLlenar"
-										@click="cambiarTipo(fila.publicadorId, 'regular')"
-									>
-										R
-									</button>
-									<button
-										class="btn btn-danger p-1 ms-2"
-										type="button"
-										:disabled="!puedeLlenar"
-										@click="borrarPublicador(fila.publicadorId)"
-										aria-label="Eliminar publicador"
-									>
-										<Icon nombre="trash" :tamano="14" />
-									</button>
-								</div>
+							<td v-if="user?.uid" class="text-center">
+								<button
+									type="button"
+									class="vr-icon-btn vr-row-menu-btn"
+									:class="{
+										'is-open':
+											menuAbierto?.fila?.publicadorId === fila.publicadorId,
+									}"
+									:disabled="!puedeLlenar"
+									:aria-expanded="
+										menuAbierto?.fila?.publicadorId === fila.publicadorId
+									"
+									:aria-label="`Opciones para ${fila.nombre}`"
+									:title="
+										puedeLlenar
+											? 'Opciones'
+											: 'Solo el responsable, secretario o admin puede editar'
+									"
+									@click.stop="alternarMenu(fila, seccion.tipo, $event)"
+								>
+									<Icon nombre="more" :tamano="16" />
+								</button>
 							</td>
 						</tr>
 					</tbody>
@@ -898,6 +1005,168 @@ onMounted(async () => {
 				</form>
 			</section>
 		</template>
+
+		<!-- menú desplegable (...) de opciones por publicador -->
+		<Teleport to="body">
+			<div
+				v-if="menuAbierto"
+				class="dropdown-menu show vr-row-menu"
+				role="menu"
+				:style="{
+					top: `${menuAbierto.top}px`,
+					left: `${menuAbierto.left}px`,
+				}"
+			>
+				<div class="vr-row-menu-header">Cambiar tipo</div>
+				<button
+					v-if="menuAbierto.tipo !== 'publicador'"
+					type="button"
+					class="dropdown-item vr-row-menu-item"
+					role="menuitem"
+					@click="cambiarTipo(menuAbierto.fila.publicadorId, 'publicador')"
+				>
+					<span class="vr-row-menu-badge">P</span>
+					Mover a Publicador
+				</button>
+				<button
+					v-if="menuAbierto.tipo !== 'auxiliar'"
+					type="button"
+					class="dropdown-item vr-row-menu-item"
+					role="menuitem"
+					@click="cambiarTipo(menuAbierto.fila.publicadorId, 'auxiliar')"
+				>
+					<span class="vr-row-menu-badge">A</span>
+					Mover a Precursor auxiliar
+				</button>
+				<button
+					v-if="menuAbierto.tipo !== 'regular'"
+					type="button"
+					class="dropdown-item vr-row-menu-item"
+					role="menuitem"
+					@click="cambiarTipo(menuAbierto.fila.publicadorId, 'regular')"
+				>
+					<span class="vr-row-menu-badge is-accent">R</span>
+					Mover a Precursor regular
+				</button>
+
+				<hr class="dropdown-divider" />
+
+				<button
+					type="button"
+					class="dropdown-item vr-row-menu-item"
+					role="menuitem"
+					@click="abrirTransferir(menuAbierto.fila)"
+				>
+					<Icon nombre="transfer" :tamano="15" />
+					Transferir a otro grupo
+				</button>
+
+				<hr class="dropdown-divider" />
+
+				<button
+					type="button"
+					class="dropdown-item vr-row-menu-item text-danger"
+					role="menuitem"
+					@click="borrarPublicador(menuAbierto.fila.publicadorId)"
+				>
+					<Icon nombre="trash" :tamano="15" />
+					Eliminar publicador
+				</button>
+			</div>
+		</Teleport>
+
+		<!-- modal transferir publicador a otro grupo -->
+		<div v-if="transferencia">
+			<div class="modal-backdrop fade show" @click="cerrarTransferir()"></div>
+			<div
+				class="modal fade show d-block"
+				tabindex="-1"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="transferir-titulo"
+				@click.self="cerrarTransferir()"
+			>
+				<div class="modal-dialog modal-dialog-centered">
+					<form class="modal-content" @submit.prevent="confirmarTransferencia()">
+						<div class="modal-header">
+							<div>
+								<p class="vr-eyebrow mb-1">Transferir</p>
+								<h2 id="transferir-titulo" class="modal-title fs-5">
+									Mover a otro grupo
+								</h2>
+							</div>
+							<button
+								type="button"
+								class="btn-close"
+								aria-label="Cerrar"
+								:disabled="transfiriendo"
+								@click="cerrarTransferir()"
+							></button>
+						</div>
+						<div class="modal-body">
+							<p class="small text-secondary mb-3">
+								Vas a transferir a
+								<strong class="text-body">{{ transferencia.nombre }}</strong>
+								desde el <strong>Grupo {{ numeroGrupo }}</strong>.
+							</p>
+
+							<div v-if="otrosGrupos.length === 0" class="alert alert-secondary mb-0">
+								No hay otros grupos disponibles para transferir.
+							</div>
+
+							<div v-else>
+								<label for="transferir-grupo" class="form-label">
+									Grupo de destino
+								</label>
+								<select
+									id="transferir-grupo"
+									v-model="transferencia.grupoDestino"
+									class="form-select"
+									required
+								>
+									<option value="" disabled>Selecciona un grupo</option>
+									<option
+										v-for="item in otrosGrupos"
+										:key="item.id"
+										:value="String(item.numero)"
+									>
+										Grupo {{ item.numero }}
+										{{ item.responsable ? `— ${item.responsable}` : '' }}
+									</option>
+								</select>
+							</div>
+						</div>
+						<div class="modal-footer">
+							<button
+								type="button"
+								class="btn btn-secondary btn-sm"
+								:disabled="transfiriendo"
+								@click="cerrarTransferir()"
+							>
+								Cancelar
+							</button>
+							<button
+								type="submit"
+								class="btn btn-primary btn-sm"
+								:disabled="
+									transfiriendo ||
+									otrosGrupos.length === 0 ||
+									!transferencia.grupoDestino
+								"
+							>
+								<span
+									v-if="transfiriendo"
+									class="spinner-border spinner-border-sm me-1"
+									aria-hidden="true"
+								></span>
+								<Icon v-else nombre="transfer" :tamano="14" class="me-1" />
+								{{ transfiriendo ? 'Transfiriendo…' : 'Transferir' }}
+							</button>
+						</div>
+					</form>
+				</div>
+			</div>
+		</div>
 	</div>
 </template>
 
@@ -971,6 +1240,66 @@ input[type='checkbox'] {
 
 #nuevo-publicador {
 	min-width: 0;
+}
+
+.vr-row-menu-btn {
+	width: 2rem;
+	height: 2rem;
+	border-radius: 8px;
+}
+
+.vr-row-menu-btn.is-open {
+	border-color: var(--vr-accent);
+	background: var(--vr-accent-soft);
+	color: var(--vr-accent);
+}
+
+.vr-row-menu-btn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.vr-row-menu {
+	position: fixed;
+	z-index: 1080;
+	min-width: 14rem;
+	margin: 0;
+}
+
+.vr-row-menu-header {
+	padding: 0.3rem 0.65rem 0.2rem;
+	color: var(--vr-muted);
+	font-size: 0.68rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.vr-row-menu-item {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+	width: 100%;
+	text-align: left;
+}
+
+.vr-row-menu-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.25rem;
+	height: 1.25rem;
+	border-radius: 5px;
+	background: var(--vr-surface-2);
+	color: var(--vr-muted);
+	font-size: 0.7rem;
+	font-weight: 700;
+	flex: 0 0 auto;
+}
+
+.vr-row-menu-badge.is-accent {
+	background: var(--vr-accent-soft);
+	color: var(--vr-accent);
 }
 
 @media (max-width: 991.98px) {
